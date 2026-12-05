@@ -118,6 +118,8 @@
         chattedThisYear: Array.from(game.chattedThisYear),
         encounteredThisYear: game.encounteredThisYear,
         logs: game.logs.slice(-60),
+        placedDecors: game.placedDecors || [],
+        garden: game.garden || [null, null, null, null],
         playerX: mapEngine ? mapEngine.player.x : 230,
         playerY: mapEngine ? mapEngine.player.y : 355
       };
@@ -194,6 +196,9 @@
       },
       onStreetEncounter: () => triggerStreetEncounter(),
       onPickup: (def) => handleGroundPickup(def),
+      onPlaceDecor: (decorId, gx, gy) => handlePlaceDecor(decorId, gx, gy),
+      onDemolishDecor: (gx, gy) => handleDemolishDecor(gx, gy),
+      onBuildBlocked: () => { FX.bad(); pushBanner("这里有建筑或河流挡住了，换块空地放吧！"); },
       getNpcMarker: (npcId) => getNpcQuestMarker(npcId),
       getPlayerState: () => ({
         age: game ? game.age : 6,
@@ -215,6 +220,118 @@
     if (pxBtn) pxBtn.classList.toggle("hidden", !is3DMode);
     const pcBtn = $("btn-postcard");
     if (pcBtn) pcBtn.classList.toggle("hidden", !is3DMode);
+    const camBtn = $("btn-toggle-cam");
+    if (camBtn) camBtn.classList.toggle("hidden", !is3DMode);
+    const bldBtn = $("btn-build-mode");
+    if (bldBtn) bldBtn.classList.toggle("hidden", !is3DMode);
+    if (!is3DMode) {
+      $("build-bar").classList.add("hidden");
+      if (bldBtn) bldBtn.classList.remove("active-build");
+    }
+  }
+
+  function handleToggleCamMode() {
+    if (!is3DMode || !mapEngine || !mapEngine.toggleCameraMode) return;
+    FX.click();
+    const mode = mapEngine.toggleCameraMode();
+    const btn = $("btn-toggle-cam");
+    if (btn) btn.textContent = mode === "stroll" ? "视角: 漫步" : "视角: 俯视";
+    pushBanner(mode === "stroll" ? "已切至【3D 近景漫步视角】（遮挡建筑会自动半透明）" : "已切回【3D 俯视微缩盆景视角】");
+  }
+
+  function renderBuildBar() {
+    const EX = window.TownExtras3D;
+    const box = $("build-items");
+    if (!EX || !box || !mapEngine) return;
+    const cur = mapEngine.selectedDecorId || "sakura";
+    box.innerHTML = EX.DECOR_CATALOG.map((d) => `
+      <button type="button" class="build-chip${cur === d.id ? " active" : ""}" data-decor="${d.id}" title="${d.desc}">
+        ${d.name} · ¥${d.price}
+      </button>
+    `).join("") + `
+      <button type="button" class="build-chip demolish${cur === "demolish" ? " active" : ""}" data-decor="demolish" title="点击已放置的装饰物即可拆除并返还50%费用">
+        拆除（返50%）
+      </button>
+    `;
+    box.querySelectorAll("[data-decor]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        FX.click();
+        mapEngine.setBuildItem(btn.dataset.decor);
+        renderBuildBar();
+      });
+    });
+  }
+
+  function handleToggleBuildMode(forceOff) {
+    if (!is3DMode || !mapEngine || !mapEngine.toggleBuildMode) return;
+    const on = mapEngine.toggleBuildMode(forceOff === false ? false : undefined);
+    FX.click();
+    $("build-bar").classList.toggle("hidden", !on);
+    const btn = $("btn-build-mode");
+    if (btn) btn.classList.toggle("active-build", on);
+    if (on) {
+      closeDialogue();
+      renderBuildBar();
+      pushBanner("已进入【3D 自由建造模式】：选好装饰后左键点草地放置，按 B 退出。");
+    }
+  }
+
+  function handlePlaceDecor(decorId, gx, gy) {
+    const EX = window.TownExtras3D;
+    if (!game || !EX) return;
+    const def = EX.DECOR_CATALOG.find((d) => d.id === decorId);
+    if (!def) return;
+    if (game.cash < def.price) {
+      FX.bad();
+      pushBanner(`现金不足！放置【${def.name}】需要 ${fmtMoney(def.price)}。`);
+      return;
+    }
+    if (!game.placedDecors) game.placedDecors = [];
+    if (game.placedDecors.some((d) => Math.hypot(d.x - gx, d.y - gy) < 28)) {
+      FX.bad();
+      pushBanner("这个位置已经放过装饰啦！");
+      return;
+    }
+    game.cash -= def.price;
+    game.stats.SPR += 1;
+    game.placedDecors.push({ id: "d_" + Date.now(), type: decorId, x: gx, y: gy });
+    if (mapEngine && mapEngine.syncPlacedDecors) mapEngine.syncPlacedDecors(game.placedDecors);
+    FX.good();
+    pushBanner(`已在小镇放下一座【${def.name}】（快乐+1）！`);
+    updateHud();
+  }
+
+  function handleDemolishDecor(gx, gy) {
+    const EX = window.TownExtras3D;
+    if (!game || !game.placedDecors || !game.placedDecors.length) {
+      pushBanner("这里没有可拆除的自建装饰哦。");
+      return;
+    }
+    let bestIdx = -1;
+    let bestDist = 65;
+    game.placedDecors.forEach((d, i) => {
+      const dist = Math.hypot(d.x - gx, d.y - gy);
+      if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+    });
+    if (bestIdx === -1) {
+      pushBanner("请点近一点要拆除的自建装饰物！");
+      return;
+    }
+    const removed = game.placedDecors.splice(bestIdx, 1)[0];
+    const def = EX && EX.DECOR_CATALOG.find((x) => x.id === removed.type);
+    const refund = def ? Math.round(def.price * 0.5) : 40;
+    game.cash += refund;
+    if (mapEngine && mapEngine.syncPlacedDecors) mapEngine.syncPlacedDecors(game.placedDecors);
+    FX.click();
+    pushBanner(`已拆除【${def ? def.name : "装饰"}】，返还 ${fmtMoney(refund)}。`);
+    updateHud();
+  }
+
+  function syncExtrasToEngine() {
+    if (!mapEngine || !game) return;
+    if (mapEngine.syncPlacedDecors) mapEngine.syncPlacedDecors(game.placedDecors || []);
+    if (mapEngine.syncGardenPlots) mapEngine.syncGardenPlots(game.garden || [null, null, null, null]);
+    if (mapEngine.setPetActive) mapEngine.setPetActive(game.has("pet_shiba"));
   }
 
   function handleCyclePixelMode() {
@@ -278,6 +395,7 @@
       mapEngine.weather = prevState.weather;
       mapEngine.paused = prevState.paused;
       if (mapEngine.applyEnvironmentVisuals) mapEngine.applyEnvironmentVisuals();
+      syncExtrasToEngine();
       mapEngine.start();
     }
     pushBanner(is3DMode ? "已切换为 3D 立体微缩小镇视角（右键拖拽可旋转视角）" : "已切换为经典 2D 俯视视角");
@@ -290,7 +408,9 @@
     game = hydrateGameMethods(Object.assign({}, raw, {
       flags: new Set(raw.flags || []),
       triggeredEvents: new Set(raw.triggeredEvents || []),
-      chattedThisYear: new Set(raw.chattedThisYear || [])
+      chattedThisYear: new Set(raw.chattedThisYear || []),
+      placedDecors: Array.isArray(raw.placedDecors) ? raw.placedDecors : [],
+      garden: Array.isArray(raw.garden) ? raw.garden : [null, null, null, null]
     }));
     ensureMapEngine();
     mapEngine.resetPlayer(raw.shirt || setup.shirt);
@@ -299,6 +419,7 @@
     mapEngine.player.x = raw.playerX || 230;
     mapEngine.player.y = raw.playerY || 355;
     mapEngine.paused = false;
+    syncExtrasToEngine();
 
     $("dialogue-box").classList.add("hidden");
     $("hud-talents-strip").textContent = "天赋：" + (game.talents || []).map((t) => t.name).join(" · ");
@@ -500,6 +621,8 @@
       affinities: {},
       chattedThisYear: new Set(),
       encounteredThisYear: false,
+      placedDecors: [],
+      garden: [null, null, null, null],
       logs: [],
 
       has(f) { return this.flags.has(f); },
@@ -553,6 +676,7 @@
     mapEngine.resetPlayer(setup.shirt);
     mapEngine.setSeasonAndWeather(game.age);
     mapEngine.paused = false;
+    syncExtrasToEngine();
 
     $("dialogue-box").classList.add("hidden");
     $("hud-talents-strip").textContent = "天赋：" + chosenTalents.map((t) => t.name).join(" · ");
@@ -653,6 +777,8 @@
     if (Object.keys(game.skills).some((k) => game.getSkillLv(k) >= 5)) unlockAchievement("skill_master");
     if (game.age >= 100) unlockAchievement("centenarian");
     if (game.has("ascended") || game.has("opened_box")) unlockAchievement("ascend_box");
+    if ((game.placedDecors || []).length >= 3) unlockAchievement("town_builder");
+    if (game.has("pet_shiba")) unlockAchievement("pet_owner");
   }
 
   function exportTownPostcard() {
@@ -763,6 +889,13 @@
         age: cfg.id === "npc_wang" || cfg.id === "npc_mo" ? 68 : 26,
         facing: "down", walkPhase: 0, isCat: Boolean(cfg.isCat), scale: 1.5
       });
+    } else if (info.type === "garden") {
+      ctx.fillStyle = "#5c3e26";
+      ctx.fillRect(10, 32, 44, 22);
+      ctx.fillStyle = "#489c3c";
+      ctx.fillRect(28, 16, 8, 20);
+      ctx.fillStyle = "#f4c430";
+      ctx.fillRect(22, 10, 20, 12);
     } else if (info.type === "encounter") {
       ctx.fillStyle = "#bf3b2b";
       ctx.fillRect(14, 14, 36, 36);
@@ -829,12 +962,114 @@
       }
 
       payload.options = extraOpts.concat(payload.options || []);
+    } else if (info.type === "garden") {
+      payload = buildGardenMenu(info.target.index);
     } else {
       payload = info.target.getMenu(game);
+      if (info.target.id === "park" && !game.has("pet_shiba")) {
+        const adoptOpt = {
+          label: "领养 3D 体素小柴犬「阿柴」（¥300，陪你逛遍全镇）",
+          disabled: game.cash < 300,
+          run: () => {
+            game.flags.add("pet_shiba");
+            if (mapEngine && mapEngine.setPetActive) mapEngine.setPetActive(true);
+            return {
+              text: "小柴犬「阿柴」摇着尾巴扑进了你怀里！以后无论逛街、过桥还是跳跃，它都会在身后屁颠屁颠跟着你！",
+              effect: { CASH: -300, SPR: 6 },
+              log: "在中心公园领养了 3D 小柴犬「阿柴」，成了全镇最拉风的铲屎官。"
+            };
+          }
+        };
+        payload.options = [adoptOpt].concat(payload.options || []);
+      }
     }
 
     drawPortrait(info);
     renderDialogueBox(payload, info);
+  }
+
+  function buildGardenMenu(plotIdx) {
+    const EX = window.TownExtras3D;
+    if (!game.garden) game.garden = [null, null, null, null];
+    const st = game.garden[plotIdx];
+    const crops = EX ? Object.values(EX.CROP_DEFS) : [];
+
+    if (!st || !st.cropId) {
+      return {
+        speaker: `自家菜园 · 第 ${plotIdx + 1} 号地块`,
+        role: "空肥沃土块",
+        text: "门前这块像素小菜园土质松软，种点菜或花不仅看着治愈，成熟收获后还能吃、卖钱或送给街坊！",
+        options: crops.map((c) => ({
+          label: `播下【${c.name}】种子（¥${c.seedCost}）`,
+          disabled: game.cash < c.seedCost,
+          run: () => {
+            game.garden[plotIdx] = { cropId: c.id, stage: 0, watered: false };
+            if (mapEngine && mapEngine.syncGardenPlots) mapEngine.syncGardenPlots(game.garden);
+            return {
+              text: `撒下了【${c.name}】种子！过年自动成长，也可以直接浇水催熟哦。`,
+              effect: { CASH: -c.seedCost, SPR: 1 }
+            };
+          }
+        }))
+      };
+    }
+
+    const def = (EX && EX.CROP_DEFS[st.cropId]) || { name: "作物", itemId: "crop_tomato" };
+    if (st.stage >= 2) {
+      return {
+        speaker: `自家菜园 · 第 ${plotIdx + 1} 号地块`,
+        role: `${def.name} · 已成熟`,
+        text: `种下的【${def.name}】沉甸甸地挂满枝头、闪闪发亮，现在就能亲手收获进背包！`,
+        options: [
+          {
+            label: `收获【${def.name}】×2 收入背包`,
+            run: () => {
+              game.addItem(def.itemId, 2);
+              game.garden[plotIdx] = null;
+              if (mapEngine && mapEngine.syncGardenPlots) mapEngine.syncGardenPlots(game.garden);
+              unlockAchievement("green_thumb");
+              return {
+                text: `大丰收！收获了 2 份【${def.name}】放入背包（可去背包直接吃、卖钱，或送给喜欢的镇民）！`,
+                effect: { SPR: 3 },
+                log: `在自家 3D 小菜园收获了满满的${def.name}。`
+              };
+            }
+          }
+        ]
+      };
+    }
+
+    return {
+      speaker: `自家菜园 · 第 ${plotIdx + 1} 号地块`,
+      role: `${def.name} · ${st.stage === 0 ? "嫩芽期" : "抽苗期"}`,
+      text: `【${def.name}】正在晒太阳长大。花点小力气给它浇水施肥，可以立刻催熟一个阶段！`,
+      options: [
+        {
+          label: "细心浇水施肥（消耗 1 精力，立刻成长一阶段）",
+          costEnergy: 1,
+          disabled: game.energy <= 0,
+          run: () => {
+            st.stage = Math.min(2, (st.stage || 0) + 1);
+            st.watered = true;
+            if (mapEngine && mapEngine.syncGardenPlots) mapEngine.syncGardenPlots(game.garden);
+            return {
+              text: st.stage >= 2
+                ? `浇完水后【${def.name}】嗖地长成成熟体啦！再点一下就能立刻收获！`
+                : `浇完水后【${def.name}】抽出翠绿新叶，再长一阶段就能丰收！`,
+              effect: { SPR: 2 }
+            };
+          }
+        },
+        {
+          label: "铲除重种",
+          run: () => {
+            game.garden[plotIdx] = null;
+            if (mapEngine && mapEngine.syncGardenPlots) mapEngine.syncGardenPlots(game.garden);
+            return { text: "已清理地块，可以重新播下喜欢的种子。" };
+          }
+        }
+      ]
+    };
   }
 
   function showGiftMenu(npcInfo) {
@@ -1059,7 +1294,7 @@
         }
       }
       game.addItem(picked.itemId, 1);
-      if (picked.itemId === "koi") unlockAchievement("koi_master");
+      if (picked.itemId === "fish_koi") unlockAchievement("koi_master");
       msg = inGold
         ? `神级提竿！！钓上一条【${picked.name}】（价值 ${fmtMoney(picked.price)}），已收入背包！可在背包卖钱或送给熟人/大橘！`
         : `漂亮！钓上来【${picked.name}】（价值 ${fmtMoney(picked.price)}），已收入背包！`;
@@ -1167,6 +1402,20 @@
     if (game.age >= 18 && (game.job === "小学生" || game.job === "中学生")) game.job = "自由青年";
 
     tickStocksForNewYear();
+
+    // 自家 3D 菜园跨年自动生长一阶段
+    if (Array.isArray(game.garden)) {
+      let ripeCount = 0;
+      game.garden.forEach((p) => {
+        if (p && p.cropId && p.stage < 2) {
+          p.stage = Math.min(2, p.stage + 1);
+          p.watered = false;
+          if (p.stage >= 2) ripeCount++;
+        }
+      });
+      if (mapEngine && mapEngine.syncGardenPlots) mapEngine.syncGardenPlots(game.garden);
+      if (ripeCount > 0) pushBanner(`自家院旁的 3D 小菜园有 ${ripeCount} 块作物成熟啦，快回去收获！`);
+    }
 
     const houseObj = DATA.HOUSES.find((h) => h.id === game.house) || DATA.HOUSES[0];
     if (game.age >= 18 && houseObj.rent > 0) game.cash = Math.max(0, game.cash - houseObj.rent);
@@ -1547,10 +1796,89 @@
         </div>
       `;
     } else if (type === "log") {
-      $("modal-title").textContent = "人生记事本";
-      body.innerHTML = game.logs.slice().reverse().map((l) =>
-        `<div class="log-row"><strong>${l.age}岁</strong>${l.text}</div>`
-      ).join("");
+      $("modal-title").textContent = "居民档案 · 资产构成与人生记事";
+      const houseObj = DATA.HOUSES.find((h) => h.id === game.house) || DATA.HOUSES[0];
+      const vehObj = DATA.VEHICLES.find((v) => v.id === game.vehicle) || DATA.VEHICLES[0];
+      const stockVal = getStockPortfolioValue();
+      const houseVal = houseObj ? houseObj.price : 0;
+      const vehVal = vehObj ? vehObj.price : 0;
+      const nw = Math.max(1, game.cash + stockVal + houseVal + vehVal);
+      const pCash = Math.round((game.cash / nw) * 100);
+      const pStock = Math.round((stockVal / nw) * 100);
+      const pHouse = Math.round((houseVal / nw) * 100);
+      const pVeh = Math.max(0, 100 - pCash - pStock - pHouse);
+
+      body.innerHTML = `
+        <div class="wealth-panel">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <strong>总身家：${fmtMoney(game.cash + stockVal + houseVal + vehVal)}</strong>
+            <small class="muted">${game.job} · ${houseObj.name} · ${vehObj.name}${game.has("pet_shiba") ? " · 宠物:阿柴" : ""}</small>
+          </div>
+          <div class="wealth-bar">
+            <div class="wealth-seg" style="width:${pCash}%;background:#2b7a4b" title="现金"></div>
+            <div class="wealth-seg" style="width:${pStock}%;background:#d9623b" title="股市持仓"></div>
+            <div class="wealth-seg" style="width:${pHouse}%;background:#47739e" title="房产估值"></div>
+            <div class="wealth-seg" style="width:${pVeh}%;background:#c9a23b" title="座驾"></div>
+          </div>
+          <div class="wealth-legend">
+            <span><strong style="color:#2b7a4b">■</strong> 现金 ${fmtMoney(game.cash)}</span>
+            <span><strong style="color:#d9623b">■</strong> 股市 ${fmtMoney(stockVal)}</span>
+            <span><strong style="color:#47739e">■</strong> 房产 ${fmtMoney(houseVal)}</span>
+            <span><strong style="color:#c9a23b">■</strong> 座驾 ${fmtMoney(vehVal)}</span>
+            <span>自建装饰 ${(game.placedDecors || []).length} 件</span>
+          </div>
+          <div class="save-io-row">
+            <button type="button" class="btn-secondary" id="btn-export-save">导出存档 JSON</button>
+            <button type="button" class="btn-secondary" id="btn-import-save">导入存档恢复</button>
+            <input type="file" id="input-import-save" accept=".json,application/json" style="display:none" />
+          </div>
+        </div>
+        ${game.logs.slice().reverse().map((l) => `<div class="log-row"><strong>${l.age}岁</strong>${l.text}</div>`).join("")}
+      `;
+
+      $("btn-export-save").addEventListener("click", () => {
+        saveActiveRun();
+        const dump = {
+          meta: save,
+          activeRun: loadActiveRun()
+        };
+        const blob = new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.download = `人生小镇存档-${game.name}-${game.age}岁.json`;
+        a.href = URL.createObjectURL(blob);
+        a.click();
+        FX.good();
+        pushBanner("已导出人生小镇存档备份（JSON）！");
+      });
+
+      $("btn-import-save").addEventListener("click", () => $("input-import-save").click());
+      $("input-import-save").addEventListener("change", (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || ""));
+            if (parsed.meta) {
+              Object.assign(save, parsed.meta);
+              writeSave(save);
+            }
+            if (parsed.activeRun && parsed.activeRun.alive) {
+              localStorage.setItem(RUN_SAVE_KEY, JSON.stringify(parsed.activeRun));
+              $("modal-drawer").classList.add("hidden");
+              resumeSavedLife();
+              pushBanner("存档导入成功！已恢复小镇进度。");
+            } else {
+              pushBanner("已导入历史图鉴记录。");
+              refreshCover();
+            }
+          } catch {
+            FX.bad();
+            pushBanner("存档文件格式无效，请选择人生小镇导出的 JSON 文件。");
+          }
+        };
+        reader.readAsText(file);
+      });
     } else {
       $("modal-title").textContent = "小镇熟人录（共 12 位 · 点「找TA」自动带路）";
       body.innerHTML = DATA.NPCS.map((n) => {
@@ -1623,6 +1951,9 @@
     $("btn-open-ach").addEventListener("click", () => openDrawer("ach"));
     $("btn-open-log").addEventListener("click", () => openDrawer("log"));
     $("btn-open-friends").addEventListener("click", () => openDrawer("friends"));
+    $("btn-build-mode").addEventListener("click", () => handleToggleBuildMode());
+    $("btn-build-close").addEventListener("click", () => handleToggleBuildMode(false));
+    $("btn-toggle-cam").addEventListener("click", handleToggleCamMode);
     $("btn-pixel-mode").addEventListener("click", handleCyclePixelMode);
     $("btn-postcard").addEventListener("click", exportTownPostcard);
     $("btn-toggle-3d").addEventListener("click", toggle3DMode);
@@ -1666,10 +1997,17 @@
         return;
       }
       if (e.code === "Escape") {
+        handleToggleBuildMode(false);
         closeDialogue();
         closeFishingModal();
         closeStockModal();
         $("modal-drawer").classList.add("hidden");
+      }
+      if (e.code === "KeyB" && $("dialogue-box").classList.contains("hidden") && $("modal-drawer").classList.contains("hidden")) {
+        handleToggleBuildMode();
+      }
+      if (e.code === "KeyV" && $("dialogue-box").classList.contains("hidden")) {
+        handleToggleCamMode();
       }
       if (e.code === "KeyX" && $("dialogue-box").classList.contains("hidden")) {
         handleCyclePixelMode();

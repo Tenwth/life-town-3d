@@ -368,24 +368,222 @@
         : null;
 
       this.clickableMeshes = [];
+      this.occludableBuildings = [];
       this.windowMats = [];
       this.lanternMats = [];
       this.lampBulbMats = [];
       this.treeCrownMats = [];
       this.buildingGroups = {};
+      this.cameraMode = "overview"; // "overview" 俯视盆景 | "stroll" 近景街拍漫步
+      this.lightningTimer = 10;
+      this.lightningFlash = 0;
+
+      // 3D 自由建造、自家菜园、萌宠伴游状态
+      this.buildMode = false;
+      this.selectedDecorId = "sakura";
+      this.decorGroup = new THREE.Group();
+      this.scene.add(this.decorGroup);
+      this.decorMeshes = [];
+      this.decorNightGlows = [];
+      this.decorAnimated = [];
+      this.buildGhost = null;
+      this.gardenPlots = [];
+      this.pet = { active: false, x: 195, y: 365, yaw: 0, phase: 0, mesh: null };
 
       this.setupLights();
       this.buildWorld();
       this.initDioramaExtras();
+      this.initHomeGarden();
+      this.initBuildSystem();
       this.initNavGrid();
       this.initPathVisuals();
       this.initPlayerMesh();
+      this.initPet();
       this.initNpcs();
       this.initTraffic();
       this.initParticles();
       this.initMiniMap();
       this.bindInput();
       this.applyEnvironmentVisuals();
+    }
+
+    // ==================== 1. 自家院旁 3D 可视化像素菜园（Stardew 灵感） ====================
+    initHomeGarden() {
+      const EX = window.TownExtras3D;
+      if (!EX) return;
+      const coords = [
+        [72, 245], [116, 245],
+        [72, 286], [116, 286]
+      ];
+      const sign = makeTextSprite("自家菜园", { scale: 0.016, color: "#2b6e3c", border: "#4d8a55" });
+      sign.position.set(94 * S, 1.9, 224 * S);
+      this.scene.add(sign);
+
+      this.gardenPlots = coords.map(([wx, wy], idx) => {
+        const mesh = EX.createGardenPlotMesh(idx, S, this.pxTex);
+        mesh.position.set(wx * S, 0, wy * S);
+        this.scene.add(mesh);
+        const plotObj = { index: idx, x: wx, y: wy, mesh, state: null };
+        mesh.userData.hitBox.userData = { clickType: "garden", target: plotObj };
+        this.clickableMeshes.push(mesh.userData.hitBox);
+        return plotObj;
+      });
+    }
+
+    syncGardenPlots(plotStates) {
+      const EX = window.TownExtras3D;
+      if (!EX || !this.gardenPlots.length) return;
+      this.gardenPlots.forEach((p, idx) => {
+        p.state = (plotStates && plotStates[idx]) || null;
+        EX.rebuildGardenCropVisual(p.mesh, p.state);
+      });
+    }
+
+    // ==================== 2. 3D 自由建造与装饰模式（CozyStreetBuilder 灵感） ====================
+    initBuildSystem() {
+      this.buildGhost = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.BoxGeometry(1.9, 0.12, 1.9),
+        new THREE.MeshBasicMaterial({ color: 0x3eb872, transparent: true, opacity: 0.48, depthWrite: false })
+      );
+      ring.position.y = 0.08;
+      this.buildGhostBaseMat = ring.material;
+      this.buildGhost.add(ring);
+      this.buildGhost.visible = false;
+      this.scene.add(this.buildGhost);
+    }
+
+    toggleBuildMode(forceState) {
+      this.buildMode = typeof forceState === "boolean" ? forceState : !this.buildMode;
+      if (this.buildGhost) this.buildGhost.visible = false;
+      if (this.buildMode) this.clearAutoPath();
+      return this.buildMode;
+    }
+
+    setBuildItem(decorId) {
+      this.selectedDecorId = decorId || "sakura";
+      if (this.buildGhostBaseMat) {
+        this.buildGhostBaseMat.color.setHex(this.selectedDecorId === "demolish" ? 0xd93829 : 0x3eb872);
+      }
+    }
+
+    syncPlacedDecors(list) {
+      const EX = window.TownExtras3D;
+      if (!EX) return;
+      while (this.decorGroup.children.length > 0) {
+        this.decorGroup.remove(this.decorGroup.children[0]);
+      }
+      this.decorMeshes = [];
+      this.decorNightGlows = [];
+      this.decorAnimated = [];
+      const isNight = TIMES[this.timeIndex].night >= 0.45;
+      (list || []).forEach((item) => {
+        const mesh = EX.buildDecorMesh(item.type, this.pxTex, this.decorNightGlows, this.decorAnimated);
+        mesh.position.set(item.x * S, 0, item.y * S);
+        this.decorGroup.add(mesh);
+        this.decorMeshes.push({ item, mesh });
+      });
+      this.decorNightGlows.forEach((g) => g.mat.emissive.setHex(isNight ? g.night : g.day));
+    }
+
+    // ==================== 3. 3D 体素萌宠小柴犬「阿柴」 ====================
+    initPet() {
+      const EX = window.TownExtras3D;
+      if (!EX) return;
+      const mesh = EX.createPetShiba3D(this.pxTex);
+      mesh.visible = false;
+      const tag = makeTextSprite("阿柴", { scale: 0.012, color: "#9c561a" });
+      tag.position.set(0, 1.38, 0);
+      mesh.add(tag);
+      this.scene.add(mesh);
+      this.pet.mesh = mesh;
+    }
+
+    setPetActive(active) {
+      const want = Boolean(active);
+      if (want && !this.pet.active) {
+        this.pet.x = this.player.x - 36;
+        this.pet.y = this.player.y + 18;
+      }
+      this.pet.active = want;
+      if (this.pet.mesh) this.pet.mesh.visible = want;
+    }
+
+    updatePet(dt) {
+      if (!this.pet.active || !this.pet.mesh) return;
+      const targetX = this.player.x - Math.sin(this.player.yaw) * 42;
+      const targetY = this.player.y - Math.cos(this.player.yaw) * 42;
+      const dx = targetX - this.pet.x;
+      const dy = targetY - this.pet.y;
+      const dist = Math.hypot(dx, dy);
+      const ud = this.pet.mesh.userData;
+
+      if (dist > 340) {
+        // 坐车太快时顺滑瞬移跟上主人
+        this.pet.x = targetX;
+        this.pet.y = targetY;
+      } else if (dist > 14) {
+        const spd = Math.min(this.player.speed * 1.15, Math.max(95, dist * 3.2));
+        this.pet.x += (dx / dist) * spd * dt;
+        this.pet.y += (dy / dist) * spd * dt;
+        this.pet.yaw = Math.atan2(dx, dy);
+        this.pet.phase += dt * 15;
+        const sw = Math.sin(this.pet.phase) * 0.6;
+        if (ud.legs) {
+          ud.legs[0].rotation.x = sw; ud.legs[1].rotation.x = -sw;
+          ud.legs[2].rotation.x = -sw; ud.legs[3].rotation.x = sw;
+        }
+      } else {
+        if (ud.legs) ud.legs.forEach((l) => { l.rotation.x *= 0.8; });
+      }
+      if (ud.tail) ud.tail.rotation.z = Math.sin(this.timeTick * 9) * 0.36;
+      const hop = this.player.jumpY > 0.05 ? this.player.jumpY * 0.75 : (dist > 16 ? Math.abs(Math.sin(this.pet.phase)) * 0.1 : 0);
+      this.pet.mesh.position.set(this.pet.x * S, hop, this.pet.y * S);
+      this.pet.mesh.rotation.y = this.pet.yaw;
+    }
+
+    // ==================== 4. 建筑遮挡自动透视（Vesper Street 灵感） ====================
+    updateBuildingOcclusion() {
+      if (!this.occludableBuildings || !this.occludableBuildings.length) return;
+      const camPos = this.camera.position;
+      const pTarget = new THREE.Vector3(this.player.x * S, 1.25, this.player.y * S);
+      const dir = pTarget.clone().sub(camPos);
+      const maxDist = dir.length();
+      if (maxDist < 0.5) return;
+      dir.normalize();
+
+      this.raycaster.set(camPos, dir);
+      this.raycaster.far = maxDist - 0.8;
+      const hitMeshes = [];
+      for (const rec of this.occludableBuildings) {
+        rec.occluded = false;
+        hitMeshes.push(rec.body, rec.roof);
+      }
+      const hits = this.raycaster.intersectObjects(hitMeshes, false);
+      for (const h of hits) {
+        const rec = h.object.userData && h.object.userData.occludeRec;
+        if (rec) rec.occluded = true;
+      }
+      for (const rec of this.occludableBuildings) {
+        const wantOp = rec.occluded ? 0.34 : 1.0;
+        [rec.wallMat, rec.roofMat].forEach((m) => {
+          if (Math.abs(m.opacity - wantOp) > 0.02) {
+            m.transparent = wantOp < 0.99;
+            m.opacity += (wantOp - m.opacity) * 0.25;
+            if (Math.abs(m.opacity - 1) < 0.03 && wantOp === 1) {
+              m.opacity = 1;
+              m.transparent = false;
+            }
+            m.needsUpdate = true;
+          }
+        });
+      }
+      this.raycaster.far = Infinity;
+    }
+
+    toggleCameraMode() {
+      this.cameraMode = this.cameraMode === "overview" ? "stroll" : "overview";
+      return this.cameraMode;
     }
 
     // ==================== 微缩盆景氛围细节（远山/白云/飞鸟/烟囱炊烟/河畔木船） ====================
@@ -1078,6 +1276,11 @@
       group.add(roofMesh);
       this.clickableMeshes.push(roofMesh);
 
+      const occludeRec = { body, roof: roofMesh, wallMat, roofMat, occluded: false };
+      body.userData.occludeRec = occludeRec;
+      roofMesh.userData.occludeRec = occludeRec;
+      this.occludableBuildings.push(occludeRec);
+
       // 大门 + 门口互动踏垫
       const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.1, 0.2), new THREE.MeshLambertMaterial({ color: 0x6b452a }));
       door.position.set(b.doorX * S, 1.35, (b.y + b.h) * S + 0.05);
@@ -1276,6 +1479,17 @@
     initMiniMap() {
       this.miniCanvas = document.getElementById("minimap-canvas");
       this.miniCtx = this.miniCanvas ? this.miniCanvas.getContext("2d") : null;
+      if (this.miniCanvas) {
+        this.miniCanvas.style.cursor = "pointer";
+        this.miniCanvas.title = "点击迷你地图任意位置，自动 A* 绕障过桥前往";
+        this.miniCanvas.addEventListener("click", (e) => {
+          if (!this.running || this.paused) return;
+          const rect = this.miniCanvas.getBoundingClientRect();
+          const wx = ((e.clientX - rect.left) / rect.width) * WORLD_W;
+          const wy = ((e.clientY - rect.top) / rect.height) * WORLD_H;
+          this.navigateTo(wx, wy, null);
+        });
+      }
     }
 
     // ==================== 外部兼容 API ====================
@@ -1370,6 +1584,9 @@
       const bulbEmissive = isNight ? 0xffe07d : 0x000000;
       this.lampBulbMats.forEach((m) => m.emissive.setHex(bulbEmissive));
       this.lanternMats.forEach((m) => m.emissive.setHex(isNight ? 0xff4526 : 0x401008));
+      if (this.decorNightGlows) {
+        this.decorNightGlows.forEach((g) => g.mat.emissive.setHex(isNight ? g.night : g.day));
+      }
 
       // 远山与白云配色随季节和昼夜同步
       const mtCols = [0x799c72, 0x5c8a5e, 0xa18857, 0x8ea1a3];
@@ -1505,8 +1722,29 @@
         }
       });
       this._onMouseMove = (e) => {
-        if (!this.isRightDragging) return;
-        this.camYaw = this.dragStartYaw - (e.clientX - this.dragStartX) * 0.008;
+        if (this.isRightDragging) {
+          this.camYaw = this.dragStartYaw - (e.clientX - this.dragStartX) * 0.008;
+          return;
+        }
+        if (this.buildMode && this.running && !this.paused && this.buildGhost) {
+          const rect = this.canvas.getBoundingClientRect();
+          this.mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          this.mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          this.raycaster.setFromCamera(this.mouseNDC, this.camera);
+          const gHits = this.raycaster.intersectObject(this.groundMesh, false);
+          if (gHits.length > 0) {
+            const gx = Math.round((gHits[0].point.x / S) / 40) * 40;
+            const gy = Math.round((gHits[0].point.z / S) / 40) * 40;
+            const ok = gx > 40 && gx < WORLD_W - 40 && gy > 50 && gy < WORLD_H - 40 && !this.isBlocked(gx, gy);
+            this.buildGhost.visible = true;
+            this.buildGhost.position.set(gx * S, 0, gy * S);
+            if (this.buildGhostBaseMat) {
+              this.buildGhostBaseMat.color.setHex(this.selectedDecorId === "demolish" ? 0xd93829 : (ok ? 0x3eb872 : 0xd96b29));
+            }
+          } else {
+            this.buildGhost.visible = false;
+          }
+        }
       };
       this._onMouseUp = (e) => {
         if (e.button === 2) this.isRightDragging = false;
@@ -1530,10 +1768,37 @@
 
         this.raycaster.setFromCamera(this.mouseNDC, this.camera);
 
-        // 先检测 NPC 与建筑
+        // 建造模式：左键直接网格放置或拆除 3D 像素装饰
+        if (this.buildMode) {
+          const gHits = this.raycaster.intersectObject(this.groundMesh, false);
+          if (gHits.length > 0) {
+            const gx = Math.round((gHits[0].point.x / S) / 40) * 40;
+            const gy = Math.round((gHits[0].point.z / S) / 40) * 40;
+            if (this.selectedDecorId === "demolish") {
+              this.cb.onDemolishDecor && this.cb.onDemolishDecor(gx, gy);
+            } else if (!this.isBlocked(gx, gy)) {
+              this.cb.onPlaceDecor && this.cb.onPlaceDecor(this.selectedDecorId, gx, gy);
+              this.showRipple(gx, gy);
+            } else if (this.cb.onBuildBlocked) {
+              this.cb.onBuildBlocked();
+            }
+          }
+          return;
+        }
+
+        // 先检测 NPC、建筑与自家菜园
         const hits = this.raycaster.intersectObjects(this.clickableMeshes, false);
         if (hits.length > 0) {
           const ud = hits[0].object.userData;
+          if (ud.clickType === "garden") {
+            const plot = ud.target;
+            if (Math.hypot(this.player.x - plot.x, this.player.y - plot.y) <= 95) {
+              this.cb.onInteract && this.cb.onInteract({ type: "garden", target: plot });
+            } else {
+              this.navigateTo(plot.x, plot.y + 34, { type: "garden", target: plot });
+            }
+            return;
+          }
           if (ud.clickType === "npc") {
             const npc = ud.target;
             if (Math.hypot(this.player.x - npc.x, this.player.y - npc.y) <= 84) {
@@ -1757,8 +2022,19 @@
 
       if (!this.paused) {
         this.updatePlayer(dt);
+        this.updatePet(dt);
         this.updateNpcs(dt);
         this.findNearestTarget();
+      }
+
+      // 动态装饰喷泉水柱跳动
+      if (this.decorAnimated && this.decorAnimated.length) {
+        for (const da of this.decorAnimated) {
+          if (da.type === "fountain") {
+            da.mesh.position.y = da.baseY + Math.sin(this.timeTick * 6) * 0.14;
+            da.mesh.scale.y = 0.85 + Math.abs(Math.sin(this.timeTick * 6)) * 0.4;
+          }
+        }
       }
 
       // 飘字 & 尘土 & 点击光环
@@ -1810,21 +2086,39 @@
         this.playerMesh.add(this.playerNameSprite);
       }
 
-      // 平滑第三人称春臂跟随镜头 + 太阳阴影聚焦玩家
+      // 平滑第三人称镜头（支持俯视盆景 / 近景漫步一键切换）+ 建筑遮挡自动透视 + 雨天柔和雷闪
       const px = this.player.x * S;
       const pz = this.player.y * S;
+      const isStroll = this.cameraMode === "stroll";
+      const pitch = isStroll ? 0.36 : this.camPitch;
+      const dist = isStroll ? Math.min(this.camDist, 12.5) : this.camDist;
       const desiredCam = new THREE.Vector3(
-        px + Math.sin(this.camYaw) * Math.cos(this.camPitch) * this.camDist,
-        Math.sin(this.camPitch) * this.camDist,
-        pz + Math.cos(this.camYaw) * Math.cos(this.camPitch) * this.camDist
+        px + Math.sin(this.camYaw) * Math.cos(pitch) * dist,
+        Math.max(2.4, Math.sin(pitch) * dist + (isStroll ? 0.8 : 0)),
+        pz + Math.cos(this.camYaw) * Math.cos(pitch) * dist
       );
       this.camera.position.lerp(desiredCam, Math.min(1, dt * 7.5));
-      this.camera.lookAt(px, 1.1, pz);
+      this.camera.lookAt(px, isStroll ? 1.65 : 1.1, pz);
+      this.updateBuildingOcclusion();
 
       const tm = TIMES[this.timeIndex];
       this.sunLight.position.set(px + tm.sunPos[0], tm.sunPos[1], pz + tm.sunPos[2]);
       this.sunLight.target.position.set(px, 0, pz);
       this.playerLight.position.set(px, 2.6, pz);
+
+      if (this.weather === "rain") {
+        this.lightningTimer -= dt;
+        if (this.lightningTimer <= 0) {
+          this.lightningFlash = 0.16;
+          this.lightningTimer = 11 + Math.random() * 9;
+        }
+      }
+      if (this.lightningFlash > 0) {
+        this.lightningFlash = Math.max(0, this.lightningFlash - dt);
+        this.sunLight.intensity = tm.sunInt + (this.lightningFlash / 0.16) * 0.9;
+      } else {
+        this.sunLight.intensity = tm.sunInt;
+      }
     }
 
     updatePlayer(dt) {
@@ -2158,6 +2452,14 @@
         if (d < bestDist + 16) {
           bestDist = d;
           best = { type: "building", target: b, label: `进入 ${b.name}（${b.sub}）` };
+        }
+      }
+      for (const plot of this.gardenPlots) {
+        const d = Math.hypot(this.player.x - plot.x, this.player.y - plot.y);
+        if (d < bestDist) {
+          bestDist = d;
+          const stLabel = !plot.state || !plot.state.cropId ? "空地块 · 可播种" : (plot.state.stage >= 2 ? "已成熟 · 立即收获！" : "生长中 · 浇水催熟");
+          best = { type: "garden", target: plot, label: `打理自家菜园 #${plot.index + 1}（${stLabel}）` };
         }
       }
       const prevKey = this.nearestTarget ? this.nearestTarget.label : "";
