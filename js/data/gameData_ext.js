@@ -21,7 +21,10 @@ window.TOWN_EXT = {
     fish_turt: { id: "fish_turt", name: "野生大甲鱼", price: 680, desc: "稀罕补品！王大爷和老周最爱，也能直接卖 ¥680。" },
     fish_koi:  { id: "fish_koi",  name: "金色大锦鲤", price: 1888,desc: "镇河之宝！直接卖 ¥1,888，或者送人瞬间拉满好感！" },
     old_shoe:  { id: "old_shoe",  name: "破胶鞋",     price: 5,   desc: "河底捞出来的旧胶鞋，千万别乱送人（除非想看对方表情）。" },
-    antique:   { id: "antique",   name: "青花小盏",   price: 1200,desc: "旧货铺淘出来的真品小瓷杯，莫先生和老周会很喜欢。" }
+    antique:   { id: "antique",   name: "青花小盏",   price: 1200,desc: "旧货铺淘出来的真品小瓷杯，莫先生和老周会很喜欢。" },
+    crop_tomato:    { id: "crop_tomato",    name: "现摘小番茄", price: 110, desc: "自家菜园种出的多汁小番茄，吃掉健康+10、快乐+2，或卖/送给街坊。", use: { HP: 10, SPR: 2 } },
+    crop_sunflower: { id: "crop_sunflower", name: "灿烂向日葵", price: 190, desc: "院子里开出的金色向日葵，送给镇民超受欢迎！", use: { SPR: 4 } },
+    crop_bamboo:    { id: "crop_bamboo",    name: "招财富贵竹", price: 420, desc: "寓意极佳的翠绿富贵竹，能卖高价或送给张姐/莫先生。" }
   },
 
   /**
@@ -40,12 +43,12 @@ window.TOWN_EXT = {
    * NPC 礼物喜恶表（星露谷核心社交乐趣）
    */
   NPC_LIKES: {
-    npc_deer:    { love: ["bouquet", "flower", "fish_koi", "pancake"], hate: ["old_shoe"] },
-    npc_mei:     { love: ["fish_carp", "fish_big", "flower"], hate: ["old_shoe"] },
-    npc_doctor:  { love: ["coffee", "flower", "clover"], hate: ["old_shoe"] },
-    npc_teacher: { love: ["old_book", "coffee", "tea_egg"], hate: ["old_shoe"] },
+    npc_deer:    { love: ["bouquet", "flower", "crop_sunflower", "fish_koi", "pancake"], hate: ["old_shoe"] },
+    npc_mei:     { love: ["fish_carp", "fish_big", "crop_tomato", "flower"], hate: ["old_shoe"] },
+    npc_doctor:  { love: ["coffee", "flower", "crop_tomato", "clover"], hate: ["old_shoe"] },
+    npc_teacher: { love: ["old_book", "coffee", "crop_bamboo", "tea_egg"], hate: ["old_shoe"] },
     npc_coder:   { love: ["coffee", "pancake", "fish_koi"], hate: ["old_shoe"] },
-    npc_agent:   { love: ["bouquet", "antique", "fish_koi"], hate: ["old_shoe"] },
+    npc_agent:   { love: ["bouquet", "antique", "crop_bamboo", "fish_koi"], hate: ["old_shoe"] },
     npc_rider:   { love: ["pancake", "coffee", "tea_egg"], hate: ["old_shoe"] },
     npc_wang:    { love: ["fish_turt", "fish_koi", "old_book", "tea_egg"], hate: ["old_shoe"] },
     npc_cat:     { love: ["cat_treat", "fish_cruc", "fish_carp", "fish_big", "fish_koi"], hate: ["old_shoe", "coffee"] },
@@ -295,7 +298,10 @@ window.TOWN_EXT = {
     { id: "quest_hero",   seal: "侠", title: "热心街坊", desc: "累计完成至少 3 条小镇委托任务" },
     { id: "skill_master", seal: "匠", title: "行业大拿", desc: "任意一项生活技能修炼到满级 Lv.5" },
     { id: "centenarian",  seal: "寿", title: "百岁人瑞", desc: "平安活到 100 岁及以上" },
-    { id: "ascend_box",   seal: "仙", title: "陆地神仙", desc: "修成金丹飞升，或撑到百岁开启神秘小盒" }
+    { id: "ascend_box",   seal: "仙", title: "陆地神仙", desc: "修成金丹飞升，或撑到百岁开启神秘小盒" },
+    { id: "town_builder", seal: "筑", title: "小镇规划师", desc: "在小镇亲手摆放至少 3 件 3D 装饰物" },
+    { id: "green_thumb",  seal: "农", title: "院子园艺师", desc: "在自家 3D 菜园亲手种出并收获作物" },
+    { id: "pet_owner",    seal: "柴", title: "萌宠相伴", desc: "领养体素小柴犬「阿柴」陪你逛遍全镇" }
   ],
 
   // 镇民街头偶遇双人互聊池（灵感源自 GitHub tiny-world）
