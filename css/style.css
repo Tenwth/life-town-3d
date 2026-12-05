@@ -810,3 +810,102 @@ kbd {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
+
+/* ==================== 3D 建造工具栏 & 资产构成与存档导入导出 ==================== */
+.build-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(760px, calc(100% - 28px));
+  background: rgba(250, 246, 236, 0.96);
+  border: 2px solid var(--ink);
+  box-shadow: 0 10px 26px rgba(34, 31, 26, 0.25);
+  padding: 10px 12px;
+  z-index: 25;
+}
+
+.build-bar-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.build-bar-head small {
+  color: var(--muted);
+  flex: 1;
+}
+
+.build-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.build-chip {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  background: #fffdf7;
+  color: var(--ink);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.build-chip.active {
+  background: var(--seal);
+  border-color: var(--seal);
+  color: #fff8ee;
+  font-weight: 700;
+}
+
+.build-chip.demolish {
+  border-color: #c96a5d;
+  color: #a62b1c;
+}
+
+.build-chip.demolish.active {
+  background: #a62b1c;
+  color: #fff;
+}
+
+#btn-build-mode.active-build {
+  background: var(--seal);
+  border-color: var(--seal);
+  color: #fff8ee;
+}
+
+.wealth-panel {
+  background: var(--paper-alt);
+  border: 1px solid var(--border);
+  padding: 11px 12px;
+  margin-bottom: 12px;
+}
+
+.wealth-bar {
+  display: flex;
+  height: 12px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  margin: 8px 0;
+  background: #e6dfd0;
+}
+
+.wealth-seg { height: 100%; }
+.wealth-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.save-io-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
