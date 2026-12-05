@@ -169,7 +169,9 @@
         <button class="btn-secondary" id="btn-open-guide" type="button">导览</button>
         <button class="btn-secondary" id="btn-open-friends" type="button">熟人 <span id="hud-friend-count">0</span></button>
         <button class="btn-secondary" id="btn-open-ach" type="button">图鉴 <span id="hud-ach-count">0</span></button>
-        <button class="btn-secondary" id="btn-open-log" type="button">记事</button>
+        <button class="btn-secondary" id="btn-open-log" type="button">档案</button>
+        <button class="btn-secondary" id="btn-build-mode" type="button" title="自由摆放 3D 像素装饰打造你的小镇 (快捷键 B)">建造</button>
+        <button class="btn-ghost" id="btn-toggle-cam" type="button" title="切换 3D 俯视盆景 / 近景街拍漫步视角 (快捷键 V)">视角: 俯视</button>
         <button class="btn-ghost" id="btn-pixel-mode" type="button" title="切换 3D 像素画风：高清像素 / 复古 2px / 纯净直出 (快捷键 X)">像素: 高清</button>
         <button class="btn-ghost" id="btn-postcard" type="button" title="把当前 3D 小镇画面导出为纪念明信片 (快捷键 P)">明信片</button>
         <button class="btn-ghost" id="btn-toggle-3d" type="button" title="在 3D 立体与 2D 俯视间随时切换">切 2D</button>
@@ -220,6 +222,16 @@
         </div>
       </div>
 
+      <!-- 3D 自由建造底部工具栏（按 B 开启/关闭） -->
+      <div id="build-bar" class="build-bar hidden">
+        <div class="build-bar-head">
+          <strong>3D 小镇建造模式</strong>
+          <small>左键点击草地放置装饰 · 拆除返还 50% 现金 · 按 B 或 Esc 退出</small>
+          <button type="button" class="dlg-close" id="btn-build-close">退出建造</button>
+        </div>
+        <div id="build-items" class="build-items"></div>
+      </div>
+
       <!-- 移动端触控方向键 -->
       <div class="mobile-pad" aria-label="方向控制">
         <button type="button" class="pad-btn pad-up" data-dir="up">▲</button>
@@ -231,9 +243,9 @@
     </div>
 
     <footer class="game-footer">
-      <span>WASD 走动 · Shift 冲刺 · J/空格跳跃 · 左键 A* 绕障过桥寻路</span>
-      <span>右键拖拽或 Q/R 转 3D 视角 · 滚轮缩放 · P 拍明信片</span>
-      <span>E / 空格 / 点击互动</span>
+      <span>WASD 走动 · Shift 冲刺 · J/空格跳 · 点击地面或小地图 A* 寻路</span>
+      <span>B 自由建造 · V 俯视/漫步 · X 像素档位 · P 拍明信片</span>
+      <span>自家院旁可种菜 · 公园可领养 3D 小柴犬</span>
       <span id="hud-talents-strip" class="talents-strip"></span>
     </footer>
   </section>
@@ -332,6 +344,7 @@
 
   <script src="js/lib/three.min.js"></script>
   <script src="js/pixelArt3D.js"></script>
+  <script src="js/townExtras3D.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/data/gameData.js"></script>
   <script src="js/data/gameData_ext.js"></script>
