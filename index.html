@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>人生小镇 3D · 立体真实生活模拟</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- 1. 开局封面 -->
+  <section id="screen-start" class="screen active">
+    <div class="cover-card">
+      <div class="cover-top">
+        <span class="seal">镇</span>
+        <div>
+          <h1>人生小镇 3D</h1>
+          <p class="cover-sub">全 3D 低多边形微缩小镇 · 12处立体建筑 · 12位镇民 · 打工炒股买房买车 · 河边钓鱼 · 昼夜光影雨雪</p>
+        </div>
+      </div>
+
+      <div class="cover-stats">
+        <div>已重开 <strong id="meta-runs">0</strong> 次</div>
+        <div>最高寿元 <strong id="meta-best-age">0 岁</strong></div>
+        <div>最高总评 <strong id="meta-best-score">0</strong></div>
+        <div>人生图鉴 <strong id="meta-ach">0 / 16</strong></div>
+      </div>
+
+      <div class="cover-tips">
+        <div><strong>3D 操控：</strong><strong>WASD / 方向键</strong>走动（<strong>Shift</strong> 冲刺、<strong>J / 空格</strong>轻跳）；<strong>左键点击任意地面 / 建筑 / 镇民</strong>支持 <strong>A* 自动绕障过桥寻路</strong>；<strong>右键拖拽</strong>（或 <strong>Q / R</strong>）360° 转视角，<strong>滚轮</strong>缩放，按 <strong>P</strong> 一键拍 3D 小镇明信片！</div>
+      </div>
+
+      <div id="resume-box" class="resume-box hidden">
+        <div>
+          <strong>上次的人生还没走完</strong>
+          <small id="resume-desc">林知行 · 18岁 · ¥5,000</small>
+        </div>
+        <button class="btn-primary" id="btn-resume-run" type="button">继续上次人生</button>
+      </div>
+
+      <div class="cover-btns">
+        <button class="btn-primary large" id="btn-to-talents" type="button">抽天赋开局</button>
+        <button class="btn-secondary large" id="btn-quick-play" type="button">直接搬进小镇</button>
+        <a class="btn-ghost classic-link" href="./classic/" title="体验保留的纯文字纸墨档案版">原版文字档案 →</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. 开局准备 -->
+  <section id="screen-setup" class="screen">
+    <div class="setup-shell">
+      <div class="setup-header">
+        <div>
+          <h2>开局准备</h2>
+          <p class="muted">挑 3 条天赋，分完 20 点属性，6 岁入住老城单间开始闯荡。</p>
+        </div>
+        <div class="setup-header-actions">
+          <button class="btn-secondary" id="btn-reroll" type="button">换一批天赋</button>
+          <button class="btn-secondary" id="btn-auto-setup" type="button">帮我随机配</button>
+        </div>
+      </div>
+
+      <div class="setup-grid">
+        <div class="panel">
+          <div class="panel-title">
+            <span>天赋十选三</span>
+            <span class="counter">已选 <strong id="talent-count">0</strong> / 3</span>
+          </div>
+          <div id="talent-list" class="talent-list"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">
+            <span>属性分配</span>
+            <span class="counter">剩 <strong id="stat-points">20</strong> 点</span>
+          </div>
+
+          <div class="stat-rows">
+            <div class="stat-row" data-stat="CHR">
+              <div><strong>颜值</strong><small>长相与人缘</small></div>
+              <div class="stepper">
+                <button type="button" data-act="dec" data-stat="CHR">−</button>
+                <span id="val-alloc-CHR">5</span>
+                <button type="button" data-act="inc" data-stat="CHR">+</button>
+              </div>
+              <span class="bonus-tag" id="bonus-CHR"></span>
+            </div>
+            <div class="stat-row" data-stat="INT">
+              <div><strong>智力</strong><small>决定工资、创业与答题</small></div>
+              <div class="stepper">
+                <button type="button" data-act="dec" data-stat="INT">−</button>
+                <span id="val-alloc-INT">5</span>
+                <button type="button" data-act="inc" data-stat="INT">+</button>
+              </div>
+              <span class="bonus-tag" id="bonus-INT"></span>
+            </div>
+            <div class="stat-row" data-stat="STR">
+              <div><strong>体质</strong><small>影响健康上限与寿元</small></div>
+              <div class="stepper">
+                <button type="button" data-act="dec" data-stat="STR">−</button>
+                <span id="val-alloc-STR">5</span>
+                <button type="button" data-act="inc" data-stat="STR">+</button>
+              </div>
+              <span class="bonus-tag" id="bonus-STR"></span>
+            </div>
+            <div class="stat-row" data-stat="MNY">
+              <div><strong>家境</strong><small>每 1 点折算 ¥1,000 开局现金</small></div>
+              <div class="stepper">
+                <button type="button" data-act="dec" data-stat="MNY">−</button>
+                <span id="val-alloc-MNY">5</span>
+                <button type="button" data-act="inc" data-stat="MNY">+</button>
+              </div>
+              <span class="bonus-tag" id="bonus-MNY"></span>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="profile-form">
+            <label>
+              <span>小人名字</span>
+              <input type="text" id="input-name" placeholder="留空随机起名" maxlength="10" />
+            </label>
+            <div class="shirt-picker">
+              <span>衣服颜色</span>
+              <div id="shirt-swatches" class="swatches"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="setup-footer">
+        <button class="btn-ghost" id="btn-setup-back" type="button">返回</button>
+        <button class="btn-primary large" id="btn-enter-town" type="button" disabled>背上书包，进小镇！</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 2D 小镇主游戏界面 -->
+  <section id="screen-game" class="screen">
+    <header class="game-hud">
+      <div class="hud-left">
+        <div class="age-pill">
+          <strong id="hud-age">6</strong><span>岁</span>
+        </div>
+        <div class="env-pill" id="hud-env">春 · 清晨 · 晴</div>
+        <div class="player-meta">
+          <strong id="hud-name">林知行</strong>
+          <small id="hud-status-line">学生 · 步行</small>
+        </div>
+        <div class="energy-box" title="今年剩余精力，每做一件大事消耗1点">
+          <span>精力</span>
+          <div id="hud-energy-dots" class="energy-dots"></div>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="mini-stat cash-stat"><span>现金</span><strong id="hud-CASH">¥5,000</strong></div>
+        <div class="mini-stat hp-stat"><span>健康</span><strong id="hud-HP">100</strong></div>
+        <div class="mini-stat"><span>颜值</span><strong id="hud-CHR">5</strong></div>
+        <div class="mini-stat"><span>智力</span><strong id="hud-INT">5</strong></div>
+        <div class="mini-stat"><span>体质</span><strong id="hud-STR">5</strong></div>
+        <div class="mini-stat"><span>快乐</span><strong id="hud-SPR">5</strong></div>
+      </div>
+
+      <div class="hud-actions">
+        <button class="btn-primary" id="btn-next-year" type="button">过完今年 <kbd>N</kbd></button>
+        <button class="btn-secondary" id="btn-open-bag" type="button">背包 <span id="hud-bag-count">0</span></button>
+        <button class="btn-secondary" id="btn-open-quests" type="button">委托</button>
+        <button class="btn-secondary" id="btn-open-guide" type="button">导览</button>
+        <button class="btn-secondary" id="btn-open-friends" type="button">熟人 <span id="hud-friend-count">0</span></button>
+        <button class="btn-secondary" id="btn-open-ach" type="button">图鉴 <span id="hud-ach-count">0</span></button>
+        <button class="btn-secondary" id="btn-open-log" type="button">记事</button>
+        <button class="btn-ghost" id="btn-pixel-mode" type="button" title="切换 3D 像素画风：高清像素 / 复古 2px / 纯净直出 (快捷键 X)">像素: 高清</button>
+        <button class="btn-ghost" id="btn-postcard" type="button" title="把当前 3D 小镇画面导出为纪念明信片 (快捷键 P)">明信片</button>
+        <button class="btn-ghost" id="btn-toggle-3d" type="button" title="在 3D 立体与 2D 俯视间随时切换">切 2D</button>
+        <button class="btn-ghost" id="btn-mute" type="button">音效开</button>
+      </div>
+    </header>
+
+    <div class="stage-wrap">
+      <canvas id="town-canvas-3d" class="stage-3d"></canvas>
+      <canvas id="town-canvas" class="hidden" width="960" height="580"></canvas>
+
+      <!-- 3D 模式下的片区牌与右下迷你地图 -->
+      <div id="district-badge" class="district-badge">老城生活区</div>
+      <canvas id="minimap-canvas" class="minimap-canvas" width="164" height="112"></canvas>
+
+      <div id="interact-prompt" class="interact-prompt hidden">
+        按 <kbd>E</kbd> 或点击：<strong id="interact-label">互动</strong>
+      </div>
+
+      <div id="banner-feed" class="banner-feed"></div>
+
+      <!-- 左下悬浮当前任务追踪条 -->
+      <div id="quest-tracker" class="quest-tracker hidden">
+        <div class="qt-head">当前委托</div>
+        <div id="qt-body" class="qt-body"></div>
+      </div>
+
+      <!-- 过年电影感转场幕布 -->
+      <div id="year-curtain" class="year-curtain hidden">
+        <div class="yc-age" id="yc-age">第 7 岁</div>
+        <div class="yc-sub" id="yc-sub">夏 · 新的一年开始了</div>
+      </div>
+
+      <!-- 底部 RPG 对话框 -->
+      <div id="dialogue-box" class="dialogue-box hidden">
+        <div class="dlg-portrait" id="dlg-portrait">
+          <canvas id="dlg-portrait-canvas" width="64" height="64"></canvas>
+        </div>
+        <div class="dlg-content">
+          <div class="dlg-header">
+            <strong id="dlg-speaker">林小鹿</strong>
+            <span class="dlg-role" id="dlg-role">发小</span>
+            <span class="dlg-affinity hidden" id="dlg-affinity">交情 20</span>
+            <button class="dlg-close" id="btn-close-dlg" type="button" title="离开 (Esc)">✕</button>
+          </div>
+          <p class="dlg-text" id="dlg-text"></p>
+          <div class="dlg-options" id="dlg-options"></div>
+        </div>
+      </div>
+
+      <!-- 移动端触控方向键 -->
+      <div class="mobile-pad" aria-label="方向控制">
+        <button type="button" class="pad-btn pad-up" data-dir="up">▲</button>
+        <button type="button" class="pad-btn pad-left" data-dir="left">◀</button>
+        <button type="button" class="pad-btn pad-act" id="btn-mobile-interact">聊</button>
+        <button type="button" class="pad-btn pad-right" data-dir="right">▶</button>
+        <button type="button" class="pad-btn pad-down" data-dir="down">▼</button>
+      </div>
+    </div>
+
+    <footer class="game-footer">
+      <span>WASD 走动 · Shift 冲刺 · J/空格跳跃 · 左键 A* 绕障过桥寻路</span>
+      <span>右键拖拽或 Q/R 转 3D 视角 · 滚轮缩放 · P 拍明信片</span>
+      <span>E / 空格 / 点击互动</span>
+      <span id="hud-talents-strip" class="talents-strip"></span>
+    </footer>
+  </section>
+
+  <!-- 4. 人生总结 -->
+  <section id="screen-summary" class="screen">
+    <div class="summary-card">
+      <div class="summary-top">
+        <div class="rank-seal" id="sum-rank">甲</div>
+        <div class="summary-title-wrap">
+          <div class="kicker">这一辈子走完了</div>
+          <h2 id="sum-headline">活得挺明白</h2>
+          <p id="sum-epitaph"></p>
+        </div>
+        <div class="summary-score">
+          <div>综合总评</div>
+          <strong id="sum-score">0</strong>
+          <small id="sum-age">享年 0 岁</small>
+        </div>
+      </div>
+
+      <div class="summary-cols">
+        <div class="sub-card">
+          <h3>资产与属性</h3>
+          <div id="sum-stats" class="sum-stats"></div>
+        </div>
+        <div class="sub-card">
+          <h3>小镇里的熟人</h3>
+          <div id="sum-friends" class="sum-friends"></div>
+        </div>
+      </div>
+
+      <div class="sub-card">
+        <h3>这一辈子的记事</h3>
+        <div id="sum-highlights" class="sum-highlights"></div>
+      </div>
+
+      <div class="summary-actions">
+        <button class="btn-ghost" id="btn-sum-home" type="button">回封面</button>
+        <button class="btn-secondary" id="btn-sum-poster" type="button">保存人生简历图</button>
+        <button class="btn-primary large" id="btn-sum-replay" type="button">再搬回小镇重活一回</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 通用抽屉弹窗（导览 / 熟人 / 记事） -->
+  <div id="modal-drawer" class="modal hidden">
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="modal-title">小镇导览</h3>
+        <button type="button" class="icon-close" id="btn-modal-close">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 钓鱼小游戏弹窗 -->
+  <div id="modal-fishing" class="modal hidden">
+    <div class="modal-backdrop" id="fishing-backdrop"></div>
+    <div class="modal-box fishing-box">
+      <div class="modal-head">
+        <h3>清溪河钓鱼</h3>
+        <button type="button" class="icon-close" id="btn-fishing-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" id="fishing-tip">盯紧浮漂指针！进入绿色区域点击「猛拉鱼竿」，命中中间金色区域更容易爆大锦鲤！</p>
+        <div class="fish-bar">
+          <div class="fish-zone-green"></div>
+          <div class="fish-zone-gold"></div>
+          <div id="fish-cursor" class="fish-cursor"></div>
+        </div>
+        <div id="fishing-result" class="fishing-result hidden"></div>
+        <div class="fishing-actions">
+          <button type="button" class="btn-primary large" id="btn-fish-pull">猛拉鱼竿！</button>
+          <button type="button" class="btn-secondary hidden" id="btn-fish-done">收竿离开</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 实时股市弹窗 -->
+  <div id="modal-stocks" class="modal hidden">
+    <div class="modal-backdrop" id="stocks-backdrop"></div>
+    <div class="modal-box stocks-box">
+      <div class="modal-head">
+        <div>
+          <h3>小镇证券行情（红涨绿跌）</h3>
+          <small class="muted" id="stocks-cash-line">可用现金：¥0 · 持仓市值：¥0</small>
+        </div>
+        <button type="button" class="icon-close" id="btn-stocks-close">✕</button>
+      </div>
+      <div id="stocks-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="js/lib/three.min.js"></script>
+  <script src="js/pixelArt3D.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/data/gameData.js"></script>
+  <script src="js/data/gameData_ext.js"></script>
+  <script src="js/mapEngine.js"></script>
+  <script src="js/mapEngine3D.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
