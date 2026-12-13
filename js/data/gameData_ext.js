@@ -24,8 +24,27 @@ window.TOWN_EXT = {
     antique:   { id: "antique",   name: "青花小盏",   price: 1200,desc: "旧货铺淘出来的真品小瓷杯，莫先生和老周会很喜欢。" },
     crop_tomato:    { id: "crop_tomato",    name: "现摘小番茄", price: 110, desc: "自家菜园种出的多汁小番茄，吃掉健康+10、快乐+2，或卖/送给街坊。", use: { HP: 10, SPR: 2 } },
     crop_sunflower: { id: "crop_sunflower", name: "灿烂向日葵", price: 190, desc: "院子里开出的金色向日葵，送给镇民超受欢迎！", use: { SPR: 4 } },
-    crop_bamboo:    { id: "crop_bamboo",    name: "招财富贵竹", price: 420, desc: "寓意极佳的翠绿富贵竹，能卖高价或送给张姐/莫先生。" }
+    crop_bamboo:    { id: "crop_bamboo",    name: "招财富贵竹", price: 420, desc: "寓意极佳的翠绿富贵竹，能卖高价或送给张姐/莫先生。" },
+    dish_tomato_egg:{ id: "dish_tomato_egg",name: "番茄炒蛋盖饭", price: 240, desc: "自家灶台现炒的国民家常菜！吃掉恢复健康+35、精力+1、快乐+4。", use: { HP: 35, ENERGY: 1, SPR: 4 } },
+    dish_fish_soup: { id: "dish_fish_soup", name: "清溪鲜鱼汤",   price: 380, desc: "慢火熬出的奶白鲜鱼汤，吃掉健康+50、体质+2，长辈最爱！", use: { HP: 50, STR: 2, SPR: 3 } },
+    dish_gold_coffee:{ id: "dish_gold_coffee",name: "黄金提神特调",price: 260, desc: "向日葵花蜜配冰美式，喝掉立刻恢复 2 点精力、智力+1！", use: { ENERGY: 2, INT: 1 } },
+    dish_turtle_stew:{ id: "dish_turtle_stew",name: "秘制甲鱼滋补煲",price: 1280,desc: "顶级滋补硬菜！吃掉健康回满、体质+4，或高价卖出。", use: { HP: 100, STR: 4, SPR: 5 } },
+    dish_lucky_box: { id: "dish_lucky_box", name: "锦鲤招财礼盒", price: 1080,desc: "精装节庆大礼盒！送给任意镇民都能大幅提升好感，也可变现。", use: { SPR: 6, CHR: 2 } },
+    dish_flower_tea:{ id: "dish_flower_tea",name: "晴日向阳花茶", price: 280, desc: "清香回甘的手作花茶，喝完快乐+8、颜值+2。", use: { SPR: 8, CHR: 2, HP: 15 } }
   },
+
+  /**
+   * 自家厨房 6 道烹饪合成食谱（灵感源自 Stardew Valley）
+   */
+  RECIPES: [
+    { id: "r_tomato_egg",  out: "dish_tomato_egg",  need: [["crop_tomato", 1], ["tea_egg", 1]],       tip: "健康+35 · 精力+1 · 卖¥240" },
+    { id: "r_fish_soup",   out: "dish_fish_soup",   need: [["fish_cruc", 1], ["crop_tomato", 1]],     tip: "健康+50 · 体质+2 · 卖¥380" },
+    { id: "r_fish_soup2",  out: "dish_fish_soup",   need: [["fish_carp", 1], ["crop_tomato", 1]],     tip: "用大草鱼熬汤 · 卖¥380" },
+    { id: "r_gold_coffee", out: "dish_gold_coffee", need: [["coffee", 1], ["crop_sunflower", 1]],     tip: "立刻回 2 点精力 · 智力+1" },
+    { id: "r_turtle_stew", out: "dish_turtle_stew", need: [["fish_turt", 1], ["crop_tomato", 1]],     tip: "健康回满 · 体质+4 · 卖¥1280" },
+    { id: "r_lucky_box",   out: "dish_lucky_box",   need: [["fish_big", 1], ["crop_bamboo", 1]],      tip: "送礼神品 · 卖¥1080" },
+    { id: "r_flower_tea",  out: "dish_flower_tea",  need: [["crop_sunflower", 1], ["flower", 1]],     tip: "快乐+8 · 颜值+2 · 卖¥280" }
+  ],
 
   /**
    * 地图地面可拾取物品池（每年在小镇各处刷新）
@@ -301,7 +320,10 @@ window.TOWN_EXT = {
     { id: "ascend_box",   seal: "仙", title: "陆地神仙", desc: "修成金丹飞升，或撑到百岁开启神秘小盒" },
     { id: "town_builder", seal: "筑", title: "小镇规划师", desc: "在小镇亲手摆放至少 3 件 3D 装饰物" },
     { id: "green_thumb",  seal: "农", title: "院子园艺师", desc: "在自家 3D 菜园亲手种出并收获作物" },
-    { id: "pet_owner",    seal: "柴", title: "萌宠相伴", desc: "领养体素小柴犬「阿柴」陪你逛遍全镇" }
+    { id: "pet_owner",    seal: "柴", title: "萌宠相伴", desc: "领养体素小柴犬「阿柴」陪你逛遍全镇" },
+    { id: "master_chef",  seal: "厨", title: "小镇食神", desc: "在自家灶台亲手烹饪出美味料理" },
+    { id: "home_sweet",   seal: "居", title: "温馨小窝", desc: "推门走进自家 3D 像素室内小屋歇息" },
+    { id: "firework_art", seal: "焰", title: "夜空烟花师", desc: "在小镇上空亲手绽放一朵 3D 像素烟花" }
   ],
 
   // 镇民街头偶遇双人互聊池（灵感源自 GitHub tiny-world）
