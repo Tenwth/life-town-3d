@@ -211,8 +211,8 @@
     return { grass, road, path, water, wall, roof, wood, foliage, winPane, petal };
   }
 
-  // ==================== 2. 像素角色 16x16 精致面部贴图 ====================
-  function createPixelCharFace(skinHex, hairHex, isCat) {
+  // ==================== 2. 像素角色 16x16 精致面部贴图（支持微表情与真实人类不完美细节） ====================
+  function createPixelCharFace(skinHex, hairHex, isCat, traits = {}, expr = "normal") {
     return makePixelTex(16, 16, (ctx) => {
       ctx.fillStyle = skinHex || "#f5d0b3";
       ctx.fillRect(0, 0, 16, 16);
@@ -220,11 +220,16 @@
         ctx.fillStyle = "#fff4df";
         ctx.fillRect(4, 9, 8, 6);
         ctx.fillStyle = "#1f1b18";
-        ctx.fillRect(3, 5, 2, 3);
-        ctx.fillRect(11, 5, 2, 3);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(3, 5, 1, 1);
-        ctx.fillRect(11, 5, 1, 1);
+        if (expr === "blink") {
+          ctx.fillRect(3, 6, 2, 1);
+          ctx.fillRect(11, 6, 2, 1);
+        } else {
+          ctx.fillRect(3, 5, 2, expr === "surprised" ? 4 : 3);
+          ctx.fillRect(11, 5, 2, expr === "surprised" ? 4 : 3);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(3, 5, 1, 1);
+          ctx.fillRect(11, 5, 1, 1);
+        }
         ctx.fillStyle = "#eb8888";
         ctx.fillRect(7, 9, 2, 1);
         ctx.fillStyle = "#5c4a38";
@@ -233,25 +238,107 @@
         ctx.fillRect(7, 10, 2, 1);
         return;
       }
-      ctx.fillStyle = hairHex || "#2c241e";
+
+      // 轻微面部左右不对称阴影（告别塑料对称感）
+      ctx.fillStyle = "rgba(135, 82, 54, 0.14)";
+      ctx.fillRect(0, 13, 16, 3);
+      ctx.fillRect(14, 4, 2, 10);
+
+      // 像素刘海（带自然不对称碎发）
+      ctx.fillStyle = traits.elder ? "#d6d2c9" : (hairHex || "#2c241e");
       ctx.fillRect(0, 0, 16, 3);
       ctx.fillRect(0, 3, 2, 2);
       ctx.fillRect(14, 3, 2, 2);
-      ctx.fillRect(5, 3, 2, 1);
-      ctx.fillRect(10, 3, 2, 1);
-      ctx.fillStyle = "#1c1816";
-      ctx.fillRect(3, 6, 2, 3);
-      ctx.fillRect(11, 6, 2, 3);
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(3, 6, 1, 1);
-      ctx.fillRect(11, 6, 1, 1);
-      ctx.fillStyle = "rgba(232, 112, 104, 0.5)";
-      ctx.fillRect(2, 9, 2, 1);
-      ctx.fillRect(12, 9, 2, 1);
-      ctx.fillStyle = "#9e4d40";
-      ctx.fillRect(6, 11, 4, 1);
-      ctx.fillRect(5, 10, 1, 1);
-      ctx.fillRect(10, 10, 1, 1);
+      ctx.fillRect(4, 3, 2, 1);
+      ctx.fillRect(9, 3, 3, 1);
+
+      // 眉毛（长辈银白粗眉 / 平时自然眉）
+      ctx.fillStyle = traits.elder ? "#cfcbc2" : (hairHex || "#2c241e");
+      const browY = expr === "surprised" ? 4 : 5;
+      ctx.fillRect(3, browY, 3, 1);
+      ctx.fillRect(10, browY, 3, 1);
+
+      // 程序员黑眼圈 / 长辈岁月眼纹
+      if (traits.eyebags) {
+        ctx.fillStyle = "rgba(92, 74, 108, 0.38)";
+        ctx.fillRect(3, 9, 3, 1);
+        ctx.fillRect(10, 9, 3, 1);
+      }
+      if (traits.wrinkles) {
+        ctx.fillStyle = "rgba(130, 88, 62, 0.36)";
+        ctx.fillRect(1, 8, 1, 1);
+        ctx.fillRect(14, 8, 1, 1);
+        ctx.fillRect(4, 11, 1, 2);
+        ctx.fillRect(11, 11, 1, 2);
+      }
+
+      // 眼睛（支持正常 / 眨眼 / 开心弯眼 / 惊讶圆眼）
+      if (expr === "blink") {
+        ctx.fillStyle = "#1c1816";
+        ctx.fillRect(3, 7, 3, 1);
+        ctx.fillRect(10, 7, 3, 1);
+      } else if (expr === "happy") {
+        ctx.fillStyle = "#1c1816";
+        ctx.fillRect(3, 7, 1, 1); ctx.fillRect(4, 6, 1, 1); ctx.fillRect(5, 7, 1, 1);
+        ctx.fillRect(10, 7, 1, 1); ctx.fillRect(11, 6, 1, 1); ctx.fillRect(12, 7, 1, 1);
+      } else if (expr === "surprised") {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(3, 6, 3, 3);
+        ctx.fillRect(10, 6, 3, 3);
+        ctx.fillStyle = "#1c1816";
+        ctx.fillRect(4, 7, 1, 1);
+        ctx.fillRect(11, 7, 1, 1);
+      } else {
+        ctx.fillStyle = "#1c1816";
+        ctx.fillRect(3, 6, 2, 3);
+        ctx.fillRect(11, 6, 2, 3);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(3, 6, 1, 1);
+        ctx.fillRect(11, 6, 1, 1);
+      }
+
+      // 真实不完美细节：小雀斑 / 泪痣 / 眼镜 / 胡茬
+      if (traits.freckles) {
+        ctx.fillStyle = "rgba(166, 98, 64, 0.55)";
+        ctx.fillRect(2, 9, 1, 1); ctx.fillRect(4, 10, 1, 1);
+        ctx.fillRect(13, 9, 1, 1); ctx.fillRect(11, 10, 1, 1);
+      } else {
+        ctx.fillStyle = "rgba(232, 112, 104, 0.42)";
+        ctx.fillRect(2, 9, 2, 1);
+        ctx.fillRect(12, 9, 2, 1);
+      }
+      if (traits.beautyMark) {
+        ctx.fillStyle = "#3a251c";
+        ctx.fillRect(12, 10, 1, 1);
+      }
+      if (traits.glasses) {
+        ctx.fillStyle = "#22262e";
+        ctx.fillRect(2, 5, 5, 1); ctx.fillRect(2, 9, 5, 1); ctx.fillRect(2, 5, 1, 5); ctx.fillRect(6, 5, 1, 5);
+        ctx.fillRect(9, 5, 5, 1); ctx.fillRect(9, 9, 5, 1); ctx.fillRect(9, 5, 1, 5); ctx.fillRect(13, 5, 1, 5);
+        ctx.fillRect(7, 7, 2, 1);
+      }
+
+      // 嘴巴（随微表情联动）
+      if (expr === "surprised") {
+        ctx.fillStyle = "#8a3830";
+        ctx.fillRect(7, 11, 2, 2);
+      } else if (expr === "happy") {
+        ctx.fillStyle = "#b54940";
+        ctx.fillRect(5, 11, 6, 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(6, 11, 4, 1);
+      } else {
+        ctx.fillStyle = "#9e4d40";
+        ctx.fillRect(6, 11, 4, 1);
+        ctx.fillRect(5, 10, 1, 1);
+        ctx.fillRect(10, 10, 1, 1);
+      }
+
+      if (traits.beard) {
+        ctx.fillStyle = traits.elder ? "#d6d2c9" : (hairHex || "#382f28");
+        ctx.fillRect(4, 13, 8, 2);
+        ctx.fillRect(5, 15, 6, 1);
+      }
     }, 1, 1);
   }
 

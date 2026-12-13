@@ -199,6 +199,13 @@
       onPlaceDecor: (decorId, gx, gy) => handlePlaceDecor(decorId, gx, gy),
       onDemolishDecor: (gx, gy) => handleDemolishDecor(gx, gy),
       onBuildBlocked: () => { FX.bad(); pushBanner("这里有建筑或河流挡住了，换块空地放吧！"); },
+      onInteriorAction: (act) => handleInteriorAction(act),
+      onEmoteReply: (npc) => {
+        if (!game || !npc || game.chattedThisYear.has("emote_" + npc.id)) return;
+        game.chattedThisYear.add("emote_" + npc.id);
+        game.addAffinity(npc.id, 3);
+        updateHud();
+      },
       getNpcMarker: (npcId) => getNpcQuestMarker(npcId),
       getPlayerState: () => ({
         age: game ? game.age : 6,
@@ -224,9 +231,119 @@
     if (camBtn) camBtn.classList.toggle("hidden", !is3DMode);
     const bldBtn = $("btn-build-mode");
     if (bldBtn) bldBtn.classList.toggle("hidden", !is3DMode);
+    const emBar = $("emote-bar");
+    if (emBar) emBar.classList.toggle("hidden", !is3DMode || (mapEngine && mapEngine.isInInterior && mapEngine.isInInterior()));
     if (!is3DMode) {
       $("build-bar").classList.add("hidden");
+      $("interior-bar").classList.add("hidden");
       if (bldBtn) bldBtn.classList.remove("active-build");
+    }
+  }
+
+  // ==================== 3D 室内小屋 / 表情与 3D 烟花 ====================
+  function enterHomeInteriorUI() {
+    if (!is3DMode || !mapEngine || !mapEngine.enterHomeInterior || !game) {
+      pushBanner("请先切回 3D 模式再进自家 3D 像素小屋哦！");
+      return;
+    }
+    closeDialogue();
+    handleToggleBuildMode(false);
+    const houseObj = DATA.HOUSES.find((h) => h.id === game.house) || DATA.HOUSES[0];
+    mapEngine.enterHomeInterior(game.house, game.has("pet_shiba"), (save.achievements || []).length);
+    $("interior-title").textContent = `${game.name} 的 3D 室内小屋（${houseObj.name}）`;
+    $("interior-bar").classList.remove("hidden");
+    $("emote-bar").classList.add("hidden");
+    $("minimap-canvas").classList.add("hidden");
+    $("interact-prompt").classList.add("hidden");
+    unlockAchievement("home_sweet");
+    FX.good();
+    pushBanner(`推门回到了【${houseObj.name}】！可点击床铺、电脑桌、灶台或右键旋转参观。`);
+  }
+
+  function exitHomeInteriorUI() {
+    if (mapEngine && mapEngine.exitHomeInterior) mapEngine.exitHomeInterior();
+    $("interior-bar").classList.add("hidden");
+    if (is3DMode) {
+      $("emote-bar").classList.remove("hidden");
+      $("minimap-canvas").classList.remove("hidden");
+    }
+    FX.click();
+  }
+
+  function handleInteriorAction(act) {
+    if (!game || !game.alive) return;
+    if (act === "exit") {
+      exitHomeInteriorUI();
+      pushBanner("推门走出了自家小屋，回到清溪小镇街道。");
+      return;
+    }
+    if (act === "kitchen") {
+      openDrawer("kitchen");
+      return;
+    }
+    if (act === "pet") {
+      if (!game.has("pet_shiba")) {
+        pushBanner("还没领养小柴犬呢，去中心公园花 ¥300 就能带阿柴回家！");
+        return;
+      }
+      FX.good();
+      applyEffects({ SPR: 2 });
+      pushBanner("在室内地毯上揉了揉阿柴的小脑袋，它开心得直摇尾巴（快乐+2）！");
+      updateHud();
+      return;
+    }
+    if (act === "rest") {
+      if (game.energy <= 0) {
+        FX.bad();
+        pushBanner("今年精力已用完，按 N 过完今年就会精力回满！");
+        return;
+      }
+      game.energy -= 1;
+      mapEngine.advanceTimeOfDay();
+      applyEffects({ HP: 28, SPR: 3 });
+      FX.good();
+      // 刷新室内窗外天色与台灯光晕
+      mapEngine.enterHomeInterior(game.house, game.has("pet_shiba"), (save.achievements || []).length);
+      pushBanner("在温暖的像素大床上美美睡了一觉（健康+28、快乐+3），窗外天色悄然变化。");
+      updateHud();
+      return;
+    }
+    if (act === "study") {
+      if (game.energy <= 0) {
+        FX.bad();
+        pushBanner("今年精力已用完，按 N 过完今年就会精力回满！");
+        return;
+      }
+      game.energy -= 1;
+      mapEngine.advanceTimeOfDay();
+      game.addSkillXp("study", 22);
+      const earn = game.age >= 18 ? 160 + game.stats.INT * 12 : 0;
+      applyEffects(earn > 0 ? { INT: 2, CASH: earn } : { INT: 2, SPR: 1 });
+      FX.good();
+      mapEngine.enterHomeInterior(game.house, game.has("pet_shiba"), (save.achievements || []).length);
+      pushBanner(earn > 0 ? `在书桌电脑前接了个小私单并充电学习（智力+2、现金+${fmtMoney(earn)}）！` : "在书桌前认真看书充电（智力+2、学识经验+22）！");
+      updateHud();
+    }
+  }
+
+  function handleEmoteOrFirework(act) {
+    if (!game || !is3DMode || !mapEngine) return;
+    if (mapEngine.isInInterior && mapEngine.isInInterior()) {
+      pushBanner("先出门回到小镇街道再放烟花或和街坊打招呼吧！");
+      return;
+    }
+    if (act === "firework") {
+      if (mapEngine.launchFirework) mapEngine.launchFirework();
+      unlockAchievement("firework_art");
+      if (!game.chattedThisYear.has("fw_spr")) {
+        game.chattedThisYear.add("fw_spr");
+        applyEffects({ SPR: 2 });
+        updateHud();
+      }
+      pushBanner("咻——砰！一朵璀璨的 3D 像素烟花在小镇上空绽放！");
+    } else if (mapEngine.triggerEmote) {
+      const n = mapEngine.triggerEmote(act);
+      if (n > 0) pushBanner(`向周围打了个招呼，有 ${n} 位镇民热情回应了你（好感+3）！`);
     }
   }
 
@@ -966,6 +1083,23 @@
       payload = buildGardenMenu(info.target.index);
     } else {
       payload = info.target.getMenu(game);
+      if (info.target.id === "home") {
+        const enterOpt = {
+          label: "推门进屋（进入 3D 像素室内小屋 · 休息/学习/灶台烹饪）",
+          run: () => {
+            setTimeout(() => enterHomeInteriorUI(), 30);
+            return { text: "推开家门，走进温暖的小屋…" };
+          }
+        };
+        const cookOpt = {
+          label: "打开自家灶台食谱（烹饪小镇料理）",
+          run: () => {
+            setTimeout(() => { closeDialogue(); openDrawer("kitchen"); }, 30);
+            return { text: "系上围裙，准备开火下厨！" };
+          }
+        };
+        payload.options = [enterOpt, cookOpt].concat(payload.options || []);
+      }
       if (info.target.id === "park" && !game.has("pet_shiba")) {
         const adoptOpt = {
           label: "领养 3D 体素小柴犬「阿柴」（¥300，陪你逛遍全镇）",
@@ -1084,9 +1218,18 @@
         label: `送【${it.name}】×1（剩余${cnt}）`,
         run: () => {
           game.removeItem(itemId, 1);
-          if (prefs.love.includes(itemId)) {
+          if (itemId === "dish_lucky_box") {
             return {
-              text: `${npcName}眼睛瞬间亮了：“天呐！你咋知道我最爱【${it.name}】！太谢谢你啦！”（好感暴涨！）`,
+              text: `${npcName}双手接过【${it.name}】，惊喜得合不拢嘴：“这么讲究的大礼盒，你手艺和心意都绝了！”（好感狂飙！）`,
+              affinity: 45,
+              effect: { SPR: 4 }
+            };
+          }
+          if (prefs.love.includes(itemId) || itemId.startsWith("dish_")) {
+            return {
+              text: itemId.startsWith("dish_")
+                ? `${npcName}尝了一口你亲手做的【${it.name}】，竖起大拇指：“比饭馆还香！太有口福了！”（好感暴涨！）`
+                : `${npcName}眼睛瞬间亮了：“天呐！你咋知道我最爱【${it.name}】！太谢谢你啦！”（好感暴涨！）`,
               affinity: 28,
               effect: { SPR: 3 }
             };
@@ -1393,6 +1536,7 @@
   function advanceYear() {
     if (!game || !game.alive) return;
     closeDialogue();
+    if (mapEngine && mapEngine.isInInterior && mapEngine.isInInterior()) exitHomeInteriorUI();
 
     game.age += 1;
     game.energy = game.maxEnergy;
@@ -1643,7 +1787,105 @@
     FX.click();
     const body = $("modal-body");
 
-    if (type === "bag") {
+    if (type === "kitchen") {
+      $("modal-title").textContent = "自家灶台 · 小镇料理烹饪食谱";
+      const recipes = EXT.RECIPES || [];
+      body.innerHTML = `
+        <div class="hb-intro">
+          把<strong>自家菜园</strong>种出的作物、<strong>清溪河</strong>钓上的鲜鱼和<strong>阿梅早点铺</strong>买的食材组合下厨，做出高回血、回精力或高价送礼神品！
+        </div>
+        <div class="recipe-list">
+          ${recipes.map((r) => {
+            const outItem = EXT.ITEMS[r.out];
+            const canCook = r.need.every(([id, cnt]) => game.getItemCount(id) >= cnt);
+            const needHtml = r.need.map(([id, cnt]) => {
+              const it = EXT.ITEMS[id];
+              const have = game.getItemCount(id);
+              return `<span class="${have >= cnt ? "ok" : "lack"}">${it ? it.name : id} ${have}/${cnt}</span>`;
+            }).join(" + ");
+            return `
+              <div class="recipe-card">
+                <div>
+                  <strong>${outItem ? outItem.name : r.out}</strong>
+                  <span class="muted" style="font-size:12px;margin-left:6px;">${r.tip}</span>
+                  <div class="recipe-need">所需食材：${needHtml}</div>
+                </div>
+                <button type="button" class="${canCook ? "btn-primary" : "btn-secondary"}" data-cook="${r.id}" ${canCook ? "" : "disabled"}>
+                  ${canCook ? "开火烹饪" : "食材不足"}
+                </button>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+      body.querySelectorAll("[data-cook]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const r = recipes.find((x) => x.id === btn.dataset.cook);
+          if (!r) return;
+          if (!r.need.every(([id, cnt]) => game.getItemCount(id) >= cnt)) return;
+          r.need.forEach(([id, cnt]) => game.removeItem(id, cnt));
+          game.addItem(r.out, 1);
+          const outItem = EXT.ITEMS[r.out];
+          if (FX.cook) FX.cook(); else FX.good();
+          unlockAchievement("master_chef");
+          addLog(game.age, `在自家灶台亲手做出了香喷喷的【${outItem.name}】！`);
+          pushBanner(`出锅啦！成功烹饪【${outItem.name}】，已放入背包！`);
+          updateHud();
+          openDrawer("kitchen");
+        });
+      });
+    } else if (type === "news") {
+      $("modal-title").textContent = "清溪小镇早报 · 年度要闻与风声";
+      const env = mapEngine ? mapEngine.getEnvironmentInfo() : { season: "春", time: "清晨", weather: "晴" };
+      const nw = getNetWorth();
+      const houseObj = DATA.HOUSES.find((h) => h.id === game.house) || DATA.HOUSES[0];
+      const latestLog = game.logs.length ? game.logs[game.logs.length - 1].text : "清晨薄雾散去，小镇迎来元气满满的一天。";
+
+      let headline = `小镇居民「${game.name}」稳扎稳打开启第 ${game.age} 岁新篇`;
+      if (nw >= 1000000) headline = `全镇热议！居民「${game.name}」总身家突破百万大关！`;
+      else if (game.house === "villa") headline = `喜讯！居民「${game.name}」乔迁清溪滨河大平层！`;
+      else if (game.has("pet_shiba")) headline = `街坊暖闻：「${game.name}」携萌犬阿柴巡游全镇人气爆棚！`;
+      else if ((game.placedDecors || []).length >= 3) headline = `镇容焕新：居民自建 ${(game.placedDecors || []).length} 处像素街景获赞！`;
+
+      const gossips = [
+        "【街坊八卦】老周小卖部今晨发现两包小鱼干神秘失踪，嫌疑猫「大橘」拒绝接受采访。",
+        "【广场快讯】王大爷在中心公园象棋摊达成五连胜，放出豪言欢迎全镇高手挑战。",
+        "【美食情报】阿梅早点铺今日秘制茶叶蛋入味极佳，搭配自家种的小番茄炒蛋堪称一绝。",
+        "【河畔播报】清溪河今日水波清亮，有钓友目击金色大锦鲤在钓鱼栈道附近出没！"
+      ];
+      const gossip = gossips[game.age % gossips.length];
+
+      body.innerHTML = `
+        <div class="newspaper-sheet">
+          <div class="news-masthead">
+            <h4>清溪小镇早报</h4>
+            <div class="news-meta">第 ${game.age} 岁 · ${env.season}季特刊 · 今日天气：${env.weather} · 主编：陈老师</div>
+          </div>
+          <div class="news-lead">
+            <strong>头版头条：${headline}</strong>
+            <p>本报讯：现年 ${game.age} 岁、居住于【${houseObj.name}】的镇民 ${game.name}（职业：${game.job}，总身家 ${fmtMoney(nw)}）近期动态备受关注。最新近况：${latestLog}</p>
+          </div>
+          <div class="news-cols">
+            <div class="news-box">
+              <strong>股市财经风声</strong>
+              ${game.marketHint || "证券所今日交易平稳，建议关注蓝筹与科技股动向。"}
+            </div>
+            <div class="news-box">
+              <strong>街坊奇闻八卦</strong>
+              ${gossip}
+            </div>
+            <div class="news-box">
+              <strong>生活小贴士</strong>
+              去自家门口 3D 菜园种小番茄，再钓条鲫鱼回厨房煮「清溪鲜鱼汤」，补健康又涨体质！
+            </div>
+            <div class="news-box">
+              <strong>今日互动推荐</strong>
+              按 <strong>1-3</strong> 可在街上向镇民挥手比心赚好感，夜晚按 <strong>4</strong> 可燃放 3D 像素烟花！
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (type === "bag") {
       $("modal-title").textContent = "随身背包（可食用 / 变现 / 对话送礼）";
       const entries = Object.entries(game.bag).filter(([, cnt]) => cnt > 0);
       if (!entries.length) {
@@ -1908,6 +2150,203 @@
     $("modal-drawer").classList.remove("hidden");
   }
 
+  // ==================== 全站「玩法大全 / 功能整合指南」弹窗 ====================
+  function openHandbook(activeTab = "world") {
+    FX.click();
+    $("modal-title").textContent = "人生小镇 3D · 全站玩法与功能整合";
+    const body = $("modal-body");
+    const inGame = Boolean(game && game.alive && $("screen-game").classList.contains("active"));
+
+    const tabs = [
+      { id: "world",  label: "3D 世界与建造" },
+      { id: "life",   label: "种菜赚钱与成长" },
+      { id: "social", label: "社交委托与图鉴" },
+      { id: "keys",   label: "全部快捷键" }
+    ];
+
+    const panels = {
+      world: `
+        <div class="hb-grid">
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>GTA 6 灵魂级“活人感”生态</strong><span class="hb-tag">物理+微习惯</span></div>
+            <p>每位镇民各有高矮胖瘦、雀斑/黑眼圈/啤酒肚/驼背与步态；会自然眨眼、转头看路人、刷发光手机、马尾与大衣物理摆动；雨天撑伞或抬手挡雨小跑、冬天吐白气、夏天冒汗、快跑撞人会踉跄护头吐槽、放烟花时大家会举手机拍/欢呼/吓一跳！</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>GTA 6 动态环境 & 连锁反应</strong><span class="hb-tag">痕迹+物理互动</span></div>
+            <p>雨天路面渐变湿滑反光并积出 14 处水洼（踩水溅水花、雨停缓慢蒸发）、雪地与湿地留脚印与车辙、放烟花留焦痕彩屑、4 处路口红绿灯真实控车；河面游鸭、白天彩蝶、夏夜萤火虫、冲进广场惊飞鸽群；可撞飞路障锥/木箱/垃圾桶、撞爆红消防栓喷 3D 水柱并惊动周围镇民围观！</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>HD-2D 高清 3D 像素画风</strong><span class="hb-tag">按 X 切换</span></div>
+            <p>16×16 锐利像素贴图 + 1px 深度轮廓描边，中文招牌与气泡原生高清；支持在「高清像素 / 复古 2px / 纯净直出」与「切 2D」间随时切换。</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>3D 小镇自由建造模式</strong><span class="hb-tag">按 B 开启</span></div>
+            <p>可在全镇任意空地网格摆放 6 种体素像素装饰：鲜花花坛、木长椅、像素樱花树、灯笼木架、复古路灯、动态水柱喷泉，支持拆除返 50% 费用并自动保存。</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>A* 智能绕障过桥寻路</strong><span class="hb-tag">点地面 / 小地图</span></div>
+            <p>左键点击远处地面、建筑、镇民或右下角迷你雷达地图，小人会自动绕开房子并走石拱桥过清溪河直达目的地，脚下铺出 3D 金色路径光点。</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>双视角切换 & 遮挡自动透视</strong><span class="hb-tag">按 V 切换</span></div>
+            <p>一键切换「3D 俯视盆景 / 近景街拍漫步」；走到高楼后方建筑自动半透明防遮挡。右键拖拽或 Q/R 旋转 360°，滚轮缩放远近。</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>活起来的四季昼夜生态</strong><span class="hb-tag">实时环境音</span></div>
+            <p>清晨/正午/黄昏/夜晚与春夏秋冬实时变换（冬季远山覆雪、入夜全镇亮灯笼路灯、雨天柔和雷闪），靠近清溪河会自动渐强流水声。</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>3D 小镇明信片拍照</strong><span class="hb-tag">按 P 导出</span></div>
+            <p>随时把当前 3D 视角定格为一张带「镇」字印章、姓名、年龄与季节片区落款的复古明信片 PNG 保存留念。</p>
+          </div>
+        </div>
+      `,
+      life: `
+        <div class="hb-grid">
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>3D 像素自家室内小屋</strong><span class="hb-tag">在家推门进屋</span></div>
+            <p>回到「家」点推门进屋，即可进入可旋转的 3D 像素室内小屋！房间随买房升级（单间→两居→江景大平层），奖杯架展示你的图鉴，阿柴也会趴在地毯上陪你。</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>自家灶台烹饪合成食谱</strong><span class="hb-tag">顶部「厨房」</span></div>
+            <p>把种的小番茄/向日葵/富贵竹、钓的鱼和早点铺食材组合烹饪，做出番茄炒蛋盖饭、清溪鲜鱼汤、黄金提神特调、甲鱼煲等 6 道料理！</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>《清溪小镇早报》& 四时段 BGM</strong><span class="hb-tag">「早报」/ 按 M</span></div>
+            <p>每年动态生成报道你事迹的复古报纸（含股市风声与八卦）；内置纯代码合成的四时段治愈五声背景音乐，随清晨/正午/黄昏/夜晚自动换曲。</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>1-4 互动表情 & 3D 像素烟花</strong><span class="hb-tag">按 1 / 2 / 3 / 4</span></div>
+            <p>在街上按 1-3 招手/比心/续命，附近镇民会转身热情回应并涨好感；按 4 随时在夜空燃放璀璨的 3D 像素烟花！</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>自家院旁 3D 像素菜园</strong><span class="hb-tag">家门口左侧</span></div>
+            <p>4 块可视化 3D 菜地，可播种小番茄、向日葵、招财竹；支持浇水催熟或跨年成长，成熟发光后收获进背包，能吃、下厨、卖钱或送人。</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>领养 3D 体素小柴犬「阿柴」</strong><span class="hb-tag">中心公园 ¥300</span></div>
+            <p>前往中心公园花 ¥300 领养小柴犬，它会摇着尾巴全程跟在你身后逛街过桥，你按 J/空格跳跃时它还会跟着一起蹦！</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>清溪河钓鱼 & 证券所炒股</strong><span class="hb-tag">赚钱核心</span></div>
+            <p>河畔钓鱼栈道可钓大草鱼、甲鱼与金色大锦鲤；小镇证券所 4 只股票红涨绿跌实时波动，结合早报风声低买高卖！</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>买房 3D 变形 & 存档备份</strong><span class="hb-tag">房产 / 档案</span></div>
+            <p>老城单间 → 电梯两居 → 滨河大平层，屋内外 3D 外观同步升级；顶部「档案」带总资产构成条与存档 JSON 一键导入导出。</p>
+          </div>
+        </div>
+      `,
+      social: `
+        <div class="hb-grid">
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>12 位活生生的小镇居民</strong><span class="hb-tag">含 3D 橘猫大橘</span></div>
+            <p>林小鹿、阿梅、苏医生、陈老师、阿哲、张姐、外卖小李、王大爷、老周、阿强、莫先生与大橘各有昼夜作息，在街上偶遇还会自动双人互聊！</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>随身背包与送礼喜好系统</strong><span class="hb-tag">好感暴涨</span></div>
+            <p>捡地面发光物、钓鱼、种菜或早点铺买的东西都会进背包；对话时送出对方最爱的礼物（比如给大橘送鱼/猫条、给林小鹿送向日葵）好感飙升。</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>头顶 ! / ? 委托任务链</strong><span class="hb-tag">共 6 条委托</span></div>
+            <p>留意 NPC 头顶旋转的橙色「!」接委托、绿色「?」交任务；左下角实时追踪进度，在「熟人」点「找TA」还能自动 A* 带路找人。</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>19 项跨局永久「人生图鉴」</strong><span class="hb-tag">重开保留</span></div>
+            <p>涵盖初入社会、百万身家、江景豪宅、锦鲤附体、股海弄潮、小镇规划师、院子园艺师、萌宠相伴、百岁人瑞、陆地神仙等 19 枚印章。</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>四季节庆 & 街头突发奇遇</strong><span class="hb-tag">动态剧情</span></div>
+            <p>每年随季节触发庙会、夜市烟花、中秋赏月、除夕守岁等节庆，走路还会触发街头随机奇遇抉择。</p>
+          </div>
+          <div class="hb-card">
+            <div class="hb-card-head"><strong>多结局 & 人生履历海报</strong><span class="hb-tag">可保存 PNG</span></div>
+            <p>支持成家立业、创业上市、百岁开启神秘小盒、金丹飞升等丰富人生结局，终局可一键生成复古人生简历图保存。</p>
+          </div>
+        </div>
+      `,
+      keys: `
+        <div class="hb-keys">
+          <div class="hb-key-row"><span>自由走动（随镜头朝向）</span><kbd>W A S D / 方向键</kbd></div>
+          <div class="hb-key-row"><span>按住冲刺快跑</span><kbd>Shift</kbd></div>
+          <div class="hb-key-row"><span>轻快跳跃（阿柴也会跟着跳）</span><kbd>J / 空地空格</kbd></div>
+          <div class="hb-key-row"><span>与身旁镇民 / 建筑 / 菜园互动</span><kbd>E / 空格 / 左键点击</kbd></div>
+          <div class="hb-key-row"><span>A* 自动绕障过桥寻路</span><kbd>左键点地面 / 点小地图</kbd></div>
+          <div class="hb-key-row"><span>360° 旋转 3D 镜头 / 缩放</span><kbd>右键拖拽 / Q R / 滚轮</kbd></div>
+          <div class="hb-key-row"><span>开启 / 退出 3D 自由建造模式</span><kbd>B</kbd></div>
+          <div class="hb-key-row"><span>切换 3D 俯视盆景 / 近景漫步</span><kbd>V</kbd></div>
+          <div class="hb-key-row"><span>切换 3D 像素画风（高清/复古/纯净）</span><kbd>X</kbd></div>
+          <div class="hb-key-row"><span>一键拍 3D 小镇纪念明信片</span><kbd>P</kbd></div>
+          <div class="hb-key-row"><span>过完今年，推进到下一岁</span><kbd>N</kbd></div>
+          <div class="hb-key-row"><span>表情打招呼 / 比心 / 续命 / 放 3D 烟花</span><kbd>1 / 2 / 3 / 4</kbd></div>
+          <div class="hb-key-row"><span>开启 / 关闭四时段治愈背景音乐</span><kbd>M</kbd></div>
+          <div class="hb-key-row"><span>随时打开本玩法整合指南</span><kbd>H</kbd></div>
+        </div>
+      `
+    };
+
+    const quickHtml = inGame
+      ? `
+        <div class="hb-quick-bar">
+          <button type="button" class="btn-primary" data-hb-act="interior">进自家 3D 室内小屋</button>
+          <button type="button" class="btn-secondary" data-hb-act="kitchen">打开厨房食谱</button>
+          <button type="button" class="btn-secondary" data-hb-act="news">看今日小镇早报</button>
+          <button type="button" class="btn-secondary" data-hb-act="garden">带我去菜园</button>
+          <button type="button" class="btn-secondary" data-hb-act="park">去公园领养阿柴</button>
+          <button type="button" class="btn-secondary" data-hb-act="build">打开 3D 建造</button>
+          <button type="button" class="btn-secondary" data-hb-act="firework">放 3D 烟花</button>
+        </div>
+      `
+      : `
+        <div class="hb-quick-bar">
+          <button type="button" class="btn-primary" data-hb-act="quickplay">看明白了，直接搬进小镇！</button>
+          <button type="button" class="btn-secondary" data-hb-act="talents">先去抽天赋再开局</button>
+        </div>
+      `;
+
+    body.innerHTML = `
+      <div class="hb-intro">
+        <strong>欢迎来到「人生小镇 3D」！</strong>这里既有 <strong>3D 像素开放小镇</strong> 的自由探索、建造、种菜、养宠，也有 <strong>人生重开模拟器</strong> 的天赋、职场、炒股、钓鱼、买房买车与 19 项跨局图鉴。点下面标签快速了解所有玩法：
+      </div>
+      <div class="hb-tabs">
+        ${tabs.map((t) => `<button type="button" class="hb-tab${t.id === activeTab ? " active" : ""}" data-hb-tab="${t.id}">${t.label}</button>`).join("")}
+      </div>
+      <div>${panels[activeTab] || panels.world}</div>
+      ${quickHtml}
+    `;
+
+    body.querySelectorAll("[data-hb-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => openHandbook(btn.dataset.hbTab));
+    });
+
+    body.querySelectorAll("[data-hb-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.hbAct;
+        $("modal-drawer").classList.add("hidden");
+        if (act === "quickplay") { startNewLife(true); return; }
+        if (act === "talents") { drawSetupTalents(); showScreen("setup"); return; }
+        if (act === "build") { handleToggleBuildMode(); return; }
+        if (act === "interior") { enterHomeInteriorUI(); return; }
+        if (act === "kitchen") { openDrawer("kitchen"); return; }
+        if (act === "news") { openDrawer("news"); return; }
+        if (act === "firework") { handleEmoteOrFirework("firework"); return; }
+        if (!mapEngine) return;
+        if (act === "garden" && mapEngine.navigateTo) {
+          mapEngine.navigateTo(94, 305, null);
+          pushBanner("正在 A* 自动带路前往自家 3D 菜园！");
+        } else {
+          const b = DATA.BUILDINGS.find((x) => x.id === act);
+          if (b && mapEngine.navigateTo) {
+            mapEngine.navigateTo(b.doorX, b.doorY + 14, { type: "building", target: b });
+            pushBanner(`正在 A* 自动带路前往【${b.name}】…`);
+          }
+        }
+      });
+    });
+
+    $("modal-drawer").classList.remove("hidden");
+  }
+
   // ==================== 初始化 ====================
   function init() {
     refreshCover();
@@ -1927,6 +2366,7 @@
     });
     $("btn-to-talents").addEventListener("click", () => { FX.click(); drawSetupTalents(); showScreen("setup"); });
     $("btn-quick-play").addEventListener("click", () => { FX.click(); startNewLife(true); });
+    $("btn-cover-handbook").addEventListener("click", () => openHandbook("world"));
 
     $("btn-reroll").addEventListener("click", () => { FX.click(); drawSetupTalents(); });
     $("btn-auto-setup").addEventListener("click", autoSetup);
@@ -1945,6 +2385,8 @@
 
     $("btn-next-year").addEventListener("click", advanceYear);
     $("btn-open-bag").addEventListener("click", () => openDrawer("bag"));
+    $("btn-open-kitchen").addEventListener("click", () => openDrawer("kitchen"));
+    $("btn-open-news").addEventListener("click", () => openDrawer("news"));
     $("btn-open-quests").addEventListener("click", () => openDrawer("quests"));
     $("quest-tracker").addEventListener("click", () => openDrawer("quests"));
     $("btn-open-guide").addEventListener("click", () => openDrawer("guide"));
@@ -1953,12 +2395,28 @@
     $("btn-open-friends").addEventListener("click", () => openDrawer("friends"));
     $("btn-build-mode").addEventListener("click", () => handleToggleBuildMode());
     $("btn-build-close").addEventListener("click", () => handleToggleBuildMode(false));
+    $("btn-open-handbook").addEventListener("click", () => openHandbook("world"));
     $("btn-toggle-cam").addEventListener("click", handleToggleCamMode);
     $("btn-pixel-mode").addEventListener("click", handleCyclePixelMode);
     $("btn-postcard").addEventListener("click", exportTownPostcard);
     $("btn-toggle-3d").addEventListener("click", toggle3DMode);
     $("btn-close-dlg").addEventListener("click", closeDialogue);
     $("interact-prompt").addEventListener("click", () => mapEngine && mapEngine.triggerNearestInteraction());
+
+    $("btn-music").addEventListener("click", () => {
+      if (!FX.setMusicOn) return;
+      FX.setMusicOn(!FX.isMusicOn());
+      $("btn-music").textContent = FX.isMusicOn() ? "音乐开" : "音乐关";
+      pushBanner(FX.isMusicOn() ? "已开启四时段治愈背景音乐（清晨/正午/黄昏/夜晚自动换曲）" : "已关闭背景音乐");
+    });
+
+    $("btn-exit-interior").addEventListener("click", () => handleInteriorAction("exit"));
+    document.querySelectorAll("[data-int-act]").forEach((btn) => {
+      btn.addEventListener("click", () => handleInteriorAction(btn.dataset.intAct));
+    });
+    document.querySelectorAll("[data-emote]").forEach((btn) => {
+      btn.addEventListener("click", () => handleEmoteOrFirework(btn.dataset.emote));
+    });
 
     $("btn-mute").addEventListener("click", () => {
       FX.setMuted(!FX.isMuted());
@@ -1997,11 +2455,26 @@
         return;
       }
       if (e.code === "Escape") {
+        if (mapEngine && mapEngine.isInInterior && mapEngine.isInInterior() && $("modal-drawer").classList.contains("hidden")) {
+          exitHomeInteriorUI();
+        }
         handleToggleBuildMode(false);
         closeDialogue();
         closeFishingModal();
         closeStockModal();
         $("modal-drawer").classList.add("hidden");
+      }
+      if (e.code === "KeyM" && $("dialogue-box").classList.contains("hidden")) {
+        $("btn-music").click();
+      }
+      if ($("dialogue-box").classList.contains("hidden") && $("modal-drawer").classList.contains("hidden") && $("modal-fishing").classList.contains("hidden") && $("modal-stocks").classList.contains("hidden")) {
+        if (e.code === "Digit1") handleEmoteOrFirework("wave");
+        if (e.code === "Digit2") handleEmoteOrFirework("heart");
+        if (e.code === "Digit3") handleEmoteOrFirework("coffee");
+        if (e.code === "Digit4") handleEmoteOrFirework("firework");
+      }
+      if (e.code === "KeyH" && $("dialogue-box").classList.contains("hidden") && $("modal-fishing").classList.contains("hidden") && $("modal-stocks").classList.contains("hidden")) {
+        openHandbook("world");
       }
       if (e.code === "KeyB" && $("dialogue-box").classList.contains("hidden") && $("modal-drawer").classList.contains("hidden")) {
         handleToggleBuildMode();

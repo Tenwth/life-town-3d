@@ -97,8 +97,11 @@
     return sp;
   }
 
-  // 构建可爱的 3D 低多边形人物 / 大橘猫模型
+  // 构建可爱的 3D 低多边形人物 / 大橘猫模型（人类角色优先使用 LivingNpc3D 差异化活人物理引擎）
   function create3DCharacter(cfg) {
+    if (!cfg.isCat && window.LivingNpc3D && window.LivingNpc3D.buildLivingCharacter3D) {
+      return window.LivingNpc3D.buildLivingCharacter3D(cfg);
+    }
     const root = new THREE.Group();
     const isCat = Boolean(cfg.isCat);
 
@@ -389,8 +392,15 @@
       this.buildGhost = null;
       this.gardenPlots = [];
       this.pet = { active: false, x: 195, y: 365, yaw: 0, phase: 0, mesh: null };
+      this.fireworks = [];
+      this.fireworkSparks = [];
+      this.interior = window.HomeInterior3D
+        ? new window.HomeInterior3D(this.renderer, this.pxTex, (act) => this.cb.onInteriorAction && this.cb.onInteriorAction(act))
+        : null;
 
       this.setupLights();
+      this.livingEnv = window.LivingEnv3D ? new window.LivingEnv3D(this.scene, this.pxTex) : null;
+      this.playerMovedThisFrame = false;
       this.buildWorld();
       this.initDioramaExtras();
       this.initHomeGarden();
@@ -586,21 +596,166 @@
       return this.cameraMode;
     }
 
+    // ==================== 5. 3D 室内小屋切换 / 表情互动 / 3D 像素烟花 ====================
+    enterHomeInterior(houseTier, hasPet, achCount) {
+      if (!this.interior) return false;
+      this.clearAutoPath();
+      this.toggleBuildMode(false);
+      this.interior.enter(houseTier, this.timeIndex, hasPet, achCount);
+      return true;
+    }
+
+    exitHomeInterior() {
+      if (this.interior) this.interior.exit();
+    }
+
+    isInInterior() {
+      return Boolean(this.interior && this.interior.active);
+    }
+
+    triggerEmote(type) {
+      const map = {
+        wave:   { text: "嗨！大家好~", color: "#2a628f", replies: ["嗨！今天气色不错！", "早啊，去哪儿溜达？", "哈哈，招手啦！"] },
+        heart:  { text: "♥ 心情超棒！", color: "#bf3b2b", replies: ["被你感染开心啦！", "今天天气真配好心情！", "比心回去~"] },
+        coffee: { text: "☕ 续命时刻！", color: "#7a4e2b", replies: ["打工人懂的都懂！", "给我也来一杯！", "慢点喝别呛着！"] }
+      };
+      const def = map[type] || map.wave;
+      if (window.TownSound && window.TownSound.emote) window.TownSound.emote();
+      if (window.LivingNpc3D && this.playerMesh) window.LivingNpc3D.setExpression(this.playerMesh.userData, "happy", 2.0);
+      this.addFloater(def.text, def.color, this.player.x, this.player.y);
+      this.triggerJump();
+
+      let repliedCount = 0;
+      for (const npc of this.npcs) {
+        const d = Math.hypot(npc.x - this.player.x, npc.y - this.player.y);
+        if (d < 150) {
+          npc.yaw = Math.atan2(this.player.x - npc.x, this.player.y - npc.y);
+          if (window.LivingNpc3D && !npc.cfg.isCat) window.LivingNpc3D.setExpression(npc.mesh.userData, "happy", 2.6);
+          const reply = npc.cfg.isCat ? "喵呜~（竖起尾巴）" : def.replies[Math.floor(Math.random() * def.replies.length)];
+          this.showNpcBubble(npc, reply, 3.4);
+          repliedCount++;
+          if (this.cb.onEmoteReply) this.cb.onEmoteReply(npc);
+        }
+      }
+      return repliedCount;
+    }
+
+    spawnBodyFx(kind, x3d, y3d, z3d, yaw) {
+      const fx = Math.sin(yaw);
+      const fz = Math.cos(yaw);
+      if (kind === "breath") {
+        // 冬日口吐白气（柔和上升消散的像素小白气）
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(0.16, 0.16, 0.16),
+          new THREE.MeshBasicMaterial({ color: 0xf2f9ff, transparent: true, opacity: 0.55, depthWrite: false })
+        );
+        m.position.set(x3d + fx * 0.34, y3d, z3d + fz * 0.34);
+        this.scene.add(m);
+        this.dustParticles.push({ mesh: m, life: 0.55 });
+      } else if (kind === "sweat") {
+        // 夏日/冲刺像素汗珠
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(0.11, 0.14, 0.11),
+          new THREE.MeshBasicMaterial({ color: 0x99e6ff, transparent: true, opacity: 0.85, depthWrite: false })
+        );
+        m.position.set(x3d + (Math.random() - 0.5) * 0.32, y3d, z3d + (Math.random() - 0.5) * 0.32);
+        this.scene.add(m);
+        this.dustParticles.push({ mesh: m, life: 0.32 });
+      }
+    }
+
+    launchFirework() {
+      if (window.TownSound && window.TownSound.firework) window.TownSound.firework();
+      const palette = [0xff595e, 0xffca3a, 0x8ac926, 0x1982c4, 0xf78fb3, 0xff9f1c];
+      const col = palette[Math.floor(Math.random() * palette.length)];
+      const rocket = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.45, 0.28),
+        new THREE.MeshBasicMaterial({ color: col })
+      );
+      const sx = this.player.x * S + (Math.random() - 0.5) * 2.5;
+      const sz = this.player.y * S + (Math.random() - 0.5) * 2.5;
+      rocket.position.set(sx, 1.4, sz);
+      this.scene.add(rocket);
+      this.fireworks.push({ mesh: rocket, vy: 14.5, targetY: 11.5 + Math.random() * 3.5, col });
+
+      // GTA 6 灵魂群体反应：附近镇民按性格分别「举发光手机拍摄 / 欢呼起哄 / 吓一跳 / 淡定吐槽」！
+      if (window.LivingNpc3D && window.LivingNpc3D.reactCrowdToEvent) {
+        window.LivingNpc3D.reactCrowdToEvent(this.npcs, "firework", this.player.x, this.player.y, (npc, txt, dur) => {
+          this.showNpcBubble(npc, txt, dur);
+        });
+      }
+      if (this.livingEnv && this.livingEnv.spawnFireworkResidue) {
+        this.livingEnv.spawnFireworkResidue(this.player.x, this.player.y);
+      }
+    }
+
+    updateFireworks(dt) {
+      for (let i = this.fireworks.length - 1; i >= 0; i--) {
+        const fw = this.fireworks[i];
+        fw.mesh.position.y += fw.vy * dt;
+        if (fw.mesh.position.y >= fw.targetY) {
+          const pos = fw.mesh.position.clone();
+          this.scene.remove(fw.mesh);
+          this.fireworks.splice(i, 1);
+          const palette = [fw.col, 0xfff3b0, 0xff8fab, 0x64dfdf];
+          for (let k = 0; k < 24; k++) {
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.random() * Math.PI;
+            const spd = 4.2 + Math.random() * 4.5;
+            const sp = new THREE.Mesh(
+              new THREE.BoxGeometry(0.24, 0.24, 0.24),
+              new THREE.MeshBasicMaterial({ color: palette[k % palette.length], transparent: true, opacity: 1, depthWrite: false })
+            );
+            sp.position.copy(pos);
+            this.scene.add(sp);
+            this.fireworkSparks.push({
+              mesh: sp,
+              vx: Math.sin(phi) * Math.cos(theta) * spd,
+              vy: Math.cos(phi) * spd + 1.5,
+              vz: Math.sin(phi) * Math.sin(theta) * spd,
+              life: 1.15 + Math.random() * 0.45
+            });
+          }
+        }
+      }
+      for (let i = this.fireworkSparks.length - 1; i >= 0; i--) {
+        const s = this.fireworkSparks[i];
+        s.life -= dt;
+        s.vy -= 7.2 * dt;
+        s.mesh.position.x += s.vx * dt;
+        s.mesh.position.y += s.vy * dt;
+        s.mesh.position.z += s.vz * dt;
+        s.mesh.material.opacity = Math.max(0, s.life);
+        if (s.life <= 0) {
+          this.scene.remove(s.mesh);
+          this.fireworkSparks.splice(i, 1);
+        }
+      }
+    }
+
     // ==================== 微缩盆景氛围细节（远山/白云/飞鸟/烟囱炊烟/河畔木船） ====================
     initDioramaExtras() {
-      // 1. 低多边形远山群峦（柔和环绕小镇地平线）
+      // 1. 低多边形远山群峦（严格环绕在小镇矩形边界外围 +28 单位以外，绝不穿模任何角落建筑！）
       const mtMat = new THREE.MeshLambertMaterial({ color: 0x799c72, flatShading: true });
       const snowMat = new THREE.MeshLambertMaterial({ color: 0xf4f7f8, flatShading: true });
       this.mountainMats.push(mtMat);
       this.mountainSnowCapMeshes = [];
-      const cx = (WORLD_W * S) / 2;
-      const cz = (WORLD_H * S) / 2;
-      for (let i = 0; i < 28; i++) {
-        const ang = (i / 28) * Math.PI * 2;
-        const rx = WORLD_W * S * 0.64 + (i % 3) * 8;
-        const rz = WORLD_H * S * 0.68 + ((i + 1) % 3) * 8;
-        const h = 11 + (i % 5) * 4.2;
-        const rad = 10 + (i % 4) * 3.5;
+      const W3 = WORLD_W * S;
+      const H3 = WORLD_H * S;
+      const mtPositions = [];
+      // 北侧 & 南侧远山（距离地图边界外 26~38 单位）
+      for (let x = -18; x <= W3 + 18; x += 22) {
+        mtPositions.push([x + (Math.abs(x) % 7), -28 - (Math.abs(x) % 10)]);
+        mtPositions.push([x + (Math.abs(x) % 5), H3 + 28 + (Math.abs(x) % 10)]);
+      }
+      // 西侧 & 东侧远山（距离地图边界外 28~38 单位）
+      for (let z = 0; z <= H3; z += 22) {
+        mtPositions.push([-30 - (z % 9), z]);
+        mtPositions.push([W3 + 30 + (z % 9), z]);
+      }
+      mtPositions.forEach(([mx, mz], i) => {
+        const h = 11 + (i % 5) * 3.8;
+        const rad = 9.5 + (i % 4) * 2.4;
         const peak = new THREE.Group();
         const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 5), mtMat);
         cone.position.y = h / 2 - 0.5;
@@ -612,10 +767,10 @@
         peak.add(cap);
         this.mountainSnowCapMeshes.push(cap);
 
-        peak.position.set(cx + Math.cos(ang) * rx, 0, cz + Math.sin(ang) * rz);
+        peak.position.set(mx, 0, mz);
         peak.rotation.y = i * 0.7;
         this.scene.add(peak);
-      }
+      });
 
       // 2. 低多边形蓬松白云（关闭 depthWrite，避免半透明云产生异常描边）
       const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, flatShading: true });
@@ -1156,7 +1311,8 @@
     addRoad3D(x, y, w, h, horizontal) {
       const px = this.pxTex;
       const curbMat = new THREE.MeshLambertMaterial({ color: 0xd4cab5, map: px ? px.path : null });
-      const aspMat = new THREE.MeshLambertMaterial({ color: 0xc2c5cc, map: px ? px.road : null });
+      const aspMat = new THREE.MeshPhongMaterial({ color: 0xc2c5cc, specular: 0x99b8cc, shininess: 10, map: px ? px.road : null });
+      if (this.livingEnv) this.livingEnv.registerRoadMaterial(aspMat);
       const dashMat = new THREE.MeshBasicMaterial({ color: 0xebd996 });
 
       const curb = new THREE.Mesh(new THREE.BoxGeometry(w * S, 0.1, h * S), curbMat);
@@ -1522,6 +1678,7 @@
       this.weather = "clear";
       this.applyNpcSchedules();
       this.spawnYearlyPickups();
+      if (this.livingEnv) this.livingEnv.resetPropsForNewYear();
       this.applyEnvironmentVisuals();
     }
 
@@ -1547,6 +1704,7 @@
       else this.weather = "clear";
       this.applyNpcSchedules();
       this.spawnYearlyPickups();
+      if (this.livingEnv) this.livingEnv.resetPropsForNewYear();
       this.applyEnvironmentVisuals();
       return { season: SEASONS[this.seasonIndex], time: TIMES[this.timeIndex], weather: this.weather };
     }
@@ -1561,6 +1719,9 @@
     applyEnvironmentVisuals() {
       const sea = SEASONS[this.seasonIndex];
       const tm = TIMES[this.timeIndex];
+      if (window.TownSound && window.TownSound.setMusicMood) {
+        window.TownSound.setMusicMood(this.timeIndex);
+      }
 
       this.groundMat.color.setHex(sea.grass);
       this.treeMainMat.color.setHex(sea.tree);
@@ -1718,12 +1879,14 @@
         if (e.button === 2) {
           this.isRightDragging = true;
           this.dragStartX = e.clientX;
-          this.dragStartYaw = this.camYaw;
+          this.dragStartYaw = this.isInInterior() ? this.interior.orbitYaw : this.camYaw;
         }
       });
       this._onMouseMove = (e) => {
         if (this.isRightDragging) {
-          this.camYaw = this.dragStartYaw - (e.clientX - this.dragStartX) * 0.008;
+          const nextYaw = this.dragStartYaw - (e.clientX - this.dragStartX) * 0.008;
+          if (this.isInInterior()) this.interior.orbitYaw = nextYaw;
+          else this.camYaw = nextYaw;
           return;
         }
         if (this.buildMode && this.running && !this.paused && this.buildGhost) {
@@ -1762,6 +1925,10 @@
       // 左键 3D 射线点击寻路与交互
       this.canvas.addEventListener("click", (e) => {
         if (!this.running || this.paused || e.button !== 0) return;
+        if (this.isInInterior()) {
+          this.interior.handleClick(e.clientX, e.clientY);
+          return;
+        }
         const rect = this.canvas.getBoundingClientRect();
         this.mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         this.mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1835,6 +2002,7 @@
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
         if (this.pixelRenderer) this.pixelRenderer.resize(w, h);
+        if (this.interior) this.interior.resize(w, h);
       };
       window.addEventListener("resize", this._onResize);
     }
@@ -1881,7 +2049,7 @@
       }
       for (const b of this.buildings) {
         if (b.isDock) continue;
-        if (nx + r > b.x + 6 && nx - r < b.x + b.w - 6 && ny + r > b.y + 34 && ny - r < b.y + b.h - 4) return true;
+        if (nx + r > b.x + 2 && nx - r < b.x + b.w - 2 && ny + r > b.y + 2 && ny - r < b.y + b.h - 2) return true;
       }
       return false;
     }
@@ -1890,11 +2058,23 @@
     update(dt) {
       this.timeTick += dt;
 
+      // 若正在 3D 室内小屋，仅更新室内场景与 Q/R 旋转视角
+      if (this.isInInterior()) {
+        if (!this.paused) {
+          if (this.keys.has("KeyQ")) this.interior.orbitYaw -= dt * 1.6;
+          if (this.keys.has("KeyR")) this.interior.orbitYaw += dt * 1.6;
+        }
+        this.interior.update(dt);
+        return;
+      }
+
       // Q / R 键旋转镜头
       if (!this.paused) {
         if (this.keys.has("KeyQ")) this.camYaw -= dt * 1.8;
         if (this.keys.has("KeyR")) this.camYaw += dt * 1.8;
       }
+
+      this.updateFireworks(dt);
 
       // 顶点波动清溪河水 + 像素水波纹理缓缓流淌
       if (this.pxTex && this.pxTex.water) {
@@ -1922,9 +2102,30 @@
         t.group.rotation.z = Math.sin(this.timeTick * 1.4 + t.phase) * 0.025;
       }
 
-      // 3D 车流
+      // 3D 车流（GTA 真实交通反应：遇红灯停车、前方遇到行人立即急刹点头并按双音喇叭！）
       for (const car of this.cars) {
-        car.x += car.dir * car.speed * dt;
+        if (car.hornCd > 0) car.hornCd -= dt;
+        const dxAhead = (this.player.x - car.x) * car.dir;
+        const dyLane = Math.abs(this.player.y - car.y);
+        const blockedByPlayer = dxAhead > 16 && dxAhead < 105 && dyLane < 34;
+        const blockedByRed = this.livingEnv ? this.livingEnv.isRedLightForHorizontalCar(car.x, car.y, car.dir) : false;
+        const mustStop = blockedByPlayer || blockedByRed;
+
+        const targetSpd = mustStop ? 0 : car.speed;
+        car.curSpeed = (car.curSpeed == null ? car.speed : car.curSpeed);
+        car.curSpeed += (targetSpd - car.curSpeed) * Math.min(1, dt * (mustStop ? 11 : 4));
+
+        if (blockedByPlayer && (car.hornCd || 0) <= 0) {
+          car.hornCd = 2.6;
+          if (window.TownSound && window.TownSound.horn) window.TownSound.horn();
+          this.addFloater("嘀嘀——！", "#d96b29", car.x, car.y - 26);
+        }
+
+        // 急刹车头前倾物理点头反馈
+        const brakeTilt = mustStop && car.curSpeed > 8 ? -car.dir * 0.09 : 0;
+        car.mesh.rotation.z += (brakeTilt - car.mesh.rotation.z) * Math.min(1, dt * 10);
+
+        car.x += car.dir * car.curSpeed * dt;
         if (car.dir > 0 && car.x > WORLD_W + 90) car.x = -90;
         if (car.dir < 0 && car.x < -90) car.x = WORLD_W + 90;
         car.mesh.position.x = car.x * S;
@@ -2021,10 +2222,45 @@
       pAttr.needsUpdate = true;
 
       if (!this.paused) {
+        this.playerMovedThisFrame = false;
         this.updatePlayer(dt);
         this.updatePet(dt);
         this.updateNpcs(dt);
         this.findNearestTarget();
+      }
+
+      // GTA 6 级动态环境引擎（雨天渐变积水/蒸发、脚印车辙、生态动物、可撞道具与连锁反应）
+      if (this.livingEnv) {
+        const tmNow = TIMES[this.timeIndex];
+        const isSpr = this.player.vehicle === "walk" && (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight"));
+        this.livingEnv.update(dt, {
+          weather: this.weather,
+          seasonIndex: this.seasonIndex,
+          timeIndex: this.timeIndex,
+          nightFactor: tmNow.night,
+          skyHex: tmNow.sky,
+          player: this.player,
+          playerMoved: this.playerMovedThisFrame,
+          isSprinting: isSpr,
+          onChainReact: (kind, rx, ry, type) => {
+            const msgMap = {
+              hydrant: ["哇！消防栓喷水啦，正好降温！", "快看！路边喷出大水柱啦！"],
+              cone:    ["哎哟路障都被撞飞了！", "慢点慢点，刚摆好的锥桶！"],
+              crate:   ["哐当！是谁把木箱撞翻啦？", "小心点，箱子里装的货呢！"],
+              bin:     ["哇垃圾桶飞出去了！", "哈哈好大的劲儿！"]
+            };
+            const pool = msgMap[kind === "hydrant" ? "hydrant" : type] || msgMap.cone;
+            for (const npc of this.npcs) {
+              if (Math.hypot(npc.x - rx, npc.y - ry) < 260) {
+                npc.yaw = Math.atan2(rx - npc.x, ry - npc.y);
+                if (window.LivingNpc3D && !npc.cfg.isCat) {
+                  window.LivingNpc3D.setExpression(npc.mesh.userData, kind === "hydrant" ? "happy" : "surprised", 2.4);
+                }
+                this.showNpcBubble(npc, npc.cfg.isCat ? "喵？！（吓一跳）" : pool[Math.floor(Math.random() * pool.length)], 3.0);
+              }
+            }
+          }
+        });
       }
 
       // 动态装饰喷泉水柱跳动
@@ -2213,6 +2449,7 @@
         let moved = 0;
         if (!this.isBlocked(nx, this.player.y)) { moved += Math.abs(nx - this.player.x); this.player.x = nx; }
         if (!this.isBlocked(this.player.x, ny)) { moved += Math.abs(ny - this.player.y); this.player.y = ny; }
+        if (moved > 0.1) this.playerMovedThisFrame = true;
 
         if (moved < 0.2 && this.player.pathQueue && this.player.pathQueue.length > 0) {
           // 偶尔卡边时跳过当前拐点避免停滞
@@ -2238,12 +2475,44 @@
           if (window.TownSound && window.TownSound.step) window.TownSound.step();
         }
 
-        // 摆腿摆臂动画
-        const swing = this.player.vehicle === "walk" ? Math.sin(this.player.walkPhase) * (isSprinting ? 0.85 : 0.65) : 0;
-        ud.legL.rotation.x = swing;
-        ud.legR.rotation.x = -swing;
-        ud.armL.rotation.x = -swing * 0.8;
-        ud.armR.rotation.x = swing * 0.8;
+        // 摆腿摆臂 + Euphoria 碰撞踉跄检测（快跑/骑车/开车撞到镇民会触发真实踉跄护头与个性吐槽！）
+        if (isSprinting || this.player.vehicle !== "walk") {
+          const bumpLines = {
+            cheer:    ["哎哟喂！走路带风啊兄弟！", "差点把我撞飞哈哈！"],
+            filmer:   ["哇吓我一跳！手机差点摔了！", "喂慢点慢点，看着路呀！"],
+            calm:     ["小心点，别摔着了。", "这位朋友挺着急呀。"],
+            skittish: ["卧槽看路啊！！", "哎哟妈呀吓死我了！"]
+          };
+          for (const npc of this.npcs) {
+            if ((npc.bumpCd || 0) > 0) continue;
+            const dNpc = Math.hypot(this.player.x - npc.x, this.player.y - npc.y);
+            if (dNpc < 28 && dNpc > 0.1) {
+              npc.bumpCd = 2.4;
+              const px = (npc.x - this.player.x) / dNpc;
+              const py = (npc.y - this.player.y) / dNpc;
+              const knx = npc.x + px * 22;
+              const kny = npc.y + py * 22;
+              if (!this.isBlocked(knx, kny)) { npc.x = knx; npc.y = kny; }
+              if (window.TownSound && window.TownSound.bump) window.TownSound.bump();
+              if (window.LivingNpc3D && !npc.cfg.isCat) {
+                window.LivingNpc3D.triggerStumble(npc.mesh, px, py);
+                const pers = (npc.mesh.userData.profile && npc.mesh.userData.profile.personality) || "calm";
+                const pool = bumpLines[pers] || bumpLines.calm;
+                this.showNpcBubble(npc, pool[Math.floor(Math.random() * pool.length)], 2.6);
+              } else if (npc.cfg.isCat) {
+                this.showNpcBubble(npc, "喵！！（炸毛躲开）", 2.4);
+              }
+            }
+          }
+        }
+
+        if (!window.LivingNpc3D) {
+          const swing = this.player.vehicle === "walk" ? Math.sin(this.player.walkPhase) * (isSprinting ? 0.85 : 0.65) : 0;
+          ud.legL.rotation.x = swing;
+          ud.legR.rotation.x = -swing;
+          ud.armL.rotation.x = -swing * 0.8;
+          ud.armR.rotation.x = swing * 0.8;
+        }
 
         // 3D 脚底扬尘小球
         this.dustCooldown -= dt;
@@ -2278,11 +2547,25 @@
           this.player.walkedSinceEncounter = 0;
           if (this.cb.onStreetEncounter) this.cb.onStreetEncounter();
         }
-      } else {
+      } else if (!window.LivingNpc3D) {
         ud.legL.rotation.x *= 0.8;
         ud.legR.rotation.x *= 0.8;
         ud.armL.rotation.x *= 0.8;
         ud.armR.rotation.x *= 0.8;
+      }
+
+      if (window.LivingNpc3D && window.LivingNpc3D.updateLivingCharacter) {
+        window.LivingNpc3D.updateLivingCharacter(this.playerMesh, dt, {
+          isMoving: (dx !== 0 || dy !== 0),
+          isSprinting,
+          walkPhase: this.player.walkPhase,
+          yaw: this.player.yaw,
+          weather: this.weather,
+          seasonIndex: this.seasonIndex,
+          isRiding: this.player.vehicle === "bike" || this.player.vehicle === "ebike",
+          isDriving: this.player.vehicle === "car",
+          spawnFx: (k, x3, y3, z3, yw) => this.spawnBodyFx(k, x3, y3, z3, yw)
+        });
       }
 
       const walkBounce = (dx !== 0 || dy !== 0) && this.player.vehicle === "walk" && this.player.jumpY <= 0.01
@@ -2336,6 +2619,7 @@
 
       for (const npc of this.npcs) {
         if (npc.socialCd > 0) npc.socialCd -= dt;
+        if (npc.bumpCd > 0) npc.bumpCd -= dt;
         // 头顶随机气泡
         npc.barkTimer -= dt;
         if (npc.barkTimer <= 0) {
@@ -2384,21 +2668,34 @@
         if (npc.socialTimer > 0) {
           npc.socialTimer -= dt;
           npc.mesh.rotation.y = npc.yaw;
-          if (!ud.isCat) { ud.legL.rotation.x = 0; ud.legR.rotation.x = 0; }
+          if (!ud.isCat && window.LivingNpc3D) {
+            window.LivingNpc3D.updateLivingCharacter(npc.mesh, dt, {
+              isMoving: false, yaw: npc.yaw, weather: this.weather, seasonIndex: this.seasonIndex,
+              isRiding: npc.cfg.id === "npc_rider", spawnFx: (k, x3, y3, z3, yw) => this.spawnBodyFx(k, x3, y3, z3, yw)
+            });
+          } else if (!ud.isCat) { ud.legL.rotation.x = 0; ud.legR.rotation.x = 0; }
           continue;
         }
 
         const dPlayer = Math.hypot(this.player.x - npc.x, this.player.y - npc.y);
+        const angleToPlayer = Math.atan2(this.player.x - npc.x, this.player.y - npc.y);
         if (dPlayer < 72) {
-          npc.yaw = Math.atan2(this.player.x - npc.x, this.player.y - npc.y);
+          npc.yaw = angleToPlayer;
           npc.mesh.rotation.y = npc.yaw;
-          if (!ud.isCat) { ud.legL.rotation.x = 0; ud.legR.rotation.x = 0; }
+          if (!ud.isCat && window.LivingNpc3D) {
+            window.LivingNpc3D.updateLivingCharacter(npc.mesh, dt, {
+              isMoving: false, yaw: npc.yaw, weather: this.weather, seasonIndex: this.seasonIndex,
+              isRiding: npc.cfg.id === "npc_rider", lookTargetYaw: angleToPlayer,
+              spawnFx: (k, x3, y3, z3, yw) => this.spawnBodyFx(k, x3, y3, z3, yw)
+            });
+          } else if (!ud.isCat) { ud.legL.rotation.x = 0; ud.legR.rotation.x = 0; }
           continue;
         }
 
+        let npcMoving = false;
         const dist = Math.hypot(npc.tx - npc.x, npc.ty - npc.y);
         if (dist < 6) {
-          if (!ud.isCat) { ud.legL.rotation.x = 0; ud.legR.rotation.x = 0; }
+          if (!ud.isCat && !window.LivingNpc3D) { ud.legL.rotation.x = 0; ud.legR.rotation.x = 0; }
           npc.waitTimer -= dt;
           if (npc.waitTimer <= 0) {
             const angle = Math.random() * Math.PI * 2;
@@ -2409,7 +2706,10 @@
             npc.waitTimer = 1.6 + Math.random() * 3.2;
           }
         } else {
-          const spd = npc.cfg.id === "npc_rider" ? 95 : npc.cfg.isCat ? 60 : 50;
+          // 雨天没带伞的镇民会加快脚步小跑躲雨！
+          const noUmbRain = this.weather === "rain" && ud.profile && !ud.profile.umbrella;
+          const baseSpd = npc.cfg.id === "npc_rider" ? 95 : npc.cfg.isCat ? 60 : (ud.profile && ud.profile.gait === "shuffle" ? 36 : 52);
+          const spd = noUmbRain ? baseSpd * 1.45 : baseSpd;
           const vx = (npc.tx - npc.x) / dist;
           const vy = (npc.ty - npc.y) / dist;
           const nx = npc.x + vx * spd * dt;
@@ -2417,9 +2717,10 @@
           if (!this.isBlocked(nx, ny)) {
             npc.x = nx;
             npc.y = ny;
-            npc.walkPhase += dt * 7;
+            npc.walkPhase += dt * (noUmbRain ? 11 : 7.5);
             npc.yaw = Math.atan2(vx, vy);
-            if (!ud.isCat) {
+            npcMoving = true;
+            if (!ud.isCat && !window.LivingNpc3D) {
               const sw = Math.sin(npc.walkPhase) * 0.55;
               ud.legL.rotation.x = sw;
               ud.legR.rotation.x = -sw;
@@ -2430,6 +2731,20 @@
             npc.tx = npc.x;
             npc.ty = npc.y;
           }
+        }
+
+        if (!ud.isCat && window.LivingNpc3D) {
+          window.LivingNpc3D.updateLivingCharacter(npc.mesh, dt, {
+            isMoving: npcMoving,
+            isSprinting: this.weather === "rain" && ud.profile && !ud.profile.umbrella && npcMoving,
+            walkPhase: npc.walkPhase,
+            yaw: npc.yaw,
+            weather: this.weather,
+            seasonIndex: this.seasonIndex,
+            isRiding: npc.cfg.id === "npc_rider",
+            lookTargetYaw: dPlayer < 175 ? angleToPlayer : null,
+            spawnFx: (k, x3, y3, z3, yw) => this.spawnBodyFx(k, x3, y3, z3, yw)
+          });
         }
 
         npc.mesh.position.set(npc.x * S, 0, npc.y * S);
@@ -2474,6 +2789,10 @@
     }
 
     render() {
+      if (this.isInInterior()) {
+        this.interior.render();
+        return;
+      }
       if (this.pixelRenderer) this.pixelRenderer.render();
       else this.renderer.render(this.scene, this.camera);
       this.drawMiniMapOverlay();
