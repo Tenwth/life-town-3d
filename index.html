@@ -22,11 +22,11 @@
         <div>已重开 <strong id="meta-runs">0</strong> 次</div>
         <div>最高寿元 <strong id="meta-best-age">0 岁</strong></div>
         <div>最高总评 <strong id="meta-best-score">0</strong></div>
-        <div>人生图鉴 <strong id="meta-ach">0 / 16</strong></div>
+        <div>人生图鉴 <strong id="meta-ach">0 / 22</strong></div>
       </div>
 
       <div class="cover-tips">
-        <div><strong>3D 操控：</strong><strong>WASD / 方向键</strong>走动（<strong>Shift</strong> 冲刺、<strong>J / 空格</strong>轻跳）；<strong>左键点击任意地面 / 建筑 / 镇民</strong>支持 <strong>A* 自动绕障过桥寻路</strong>；<strong>右键拖拽</strong>（或 <strong>Q / R</strong>）360° 转视角，<strong>滚轮</strong>缩放，按 <strong>P</strong> 一键拍 3D 小镇明信片！</div>
+        <div><strong>全站亮点：</strong>HD-2D 高清 3D 像素微缩小镇 · <strong>可进屋的 3D 室内小屋</strong> · 灶台<strong>烹饪食谱</strong> · <strong>B</strong> 自由建造 · <strong>3D 菜园</strong>与<strong>小柴犬</strong> · <strong>《小镇早报》</strong> · 四时段<strong>治愈 BGM</strong> · <strong>1-4</strong> 表情互动与 <strong>3D 烟花</strong>！</div>
       </div>
 
       <div id="resume-box" class="resume-box hidden">
@@ -40,6 +40,7 @@
       <div class="cover-btns">
         <button class="btn-primary large" id="btn-to-talents" type="button">抽天赋开局</button>
         <button class="btn-secondary large" id="btn-quick-play" type="button">直接搬进小镇</button>
+        <button class="btn-secondary large" id="btn-cover-handbook" type="button">玩法大全</button>
         <a class="btn-ghost classic-link" href="./classic/" title="体验保留的纯文字纸墨档案版">原版文字档案 →</a>
       </div>
     </div>
@@ -165,16 +166,20 @@
       <div class="hud-actions">
         <button class="btn-primary" id="btn-next-year" type="button">过完今年 <kbd>N</kbd></button>
         <button class="btn-secondary" id="btn-open-bag" type="button">背包 <span id="hud-bag-count">0</span></button>
+        <button class="btn-secondary" id="btn-open-kitchen" type="button" title="自家灶台烹饪 6 道小镇料理">厨房</button>
+        <button class="btn-secondary" id="btn-open-news" type="button" title="查看今日《清溪小镇早报》与股市风声">早报</button>
         <button class="btn-secondary" id="btn-open-quests" type="button">委托</button>
         <button class="btn-secondary" id="btn-open-guide" type="button">导览</button>
         <button class="btn-secondary" id="btn-open-friends" type="button">熟人 <span id="hud-friend-count">0</span></button>
         <button class="btn-secondary" id="btn-open-ach" type="button">图鉴 <span id="hud-ach-count">0</span></button>
         <button class="btn-secondary" id="btn-open-log" type="button">档案</button>
         <button class="btn-secondary" id="btn-build-mode" type="button" title="自由摆放 3D 像素装饰打造你的小镇 (快捷键 B)">建造</button>
+        <button class="btn-secondary" id="btn-open-handbook" type="button" title="查看本站全部功能与玩法整合指南 (快捷键 H)">玩法</button>
         <button class="btn-ghost" id="btn-toggle-cam" type="button" title="切换 3D 俯视盆景 / 近景街拍漫步视角 (快捷键 V)">视角: 俯视</button>
         <button class="btn-ghost" id="btn-pixel-mode" type="button" title="切换 3D 像素画风：高清像素 / 复古 2px / 纯净直出 (快捷键 X)">像素: 高清</button>
         <button class="btn-ghost" id="btn-postcard" type="button" title="把当前 3D 小镇画面导出为纪念明信片 (快捷键 P)">明信片</button>
         <button class="btn-ghost" id="btn-toggle-3d" type="button" title="在 3D 立体与 2D 俯视间随时切换">切 2D</button>
+        <button class="btn-ghost" id="btn-music" type="button" title="开启或关闭四时段轻柔背景音乐 (快捷键 M)">音乐关</button>
         <button class="btn-ghost" id="btn-mute" type="button">音效开</button>
       </div>
     </header>
@@ -220,6 +225,29 @@
           <p class="dlg-text" id="dlg-text"></p>
           <div class="dlg-options" id="dlg-options"></div>
         </div>
+      </div>
+
+      <!-- 3D 室内小屋底部交互条 -->
+      <div id="interior-bar" class="build-bar hidden">
+        <div class="build-bar-head">
+          <strong id="interior-title">自家 3D 像素室内小屋</strong>
+          <small>右键拖拽或 Q/R 旋转参观 · 可直接点击 3D 家具或点下方按钮互动</small>
+          <button type="button" class="btn-primary" id="btn-exit-interior">推门回小镇</button>
+        </div>
+        <div class="build-items">
+          <button type="button" class="build-chip" data-int-act="rest">床铺休息（回健康）</button>
+          <button type="button" class="build-chip" data-int-act="study">书桌充电（智力+2）</button>
+          <button type="button" class="build-chip" data-int-act="kitchen">灶台烹饪料理</button>
+          <button type="button" class="build-chip" data-int-act="pet">抚摸小柴犬</button>
+        </div>
+      </div>
+
+      <!-- 左下角 3D 表情互动与烟花快捷条（快捷键 1-4） -->
+      <div id="emote-bar" class="emote-bar">
+        <button type="button" data-emote="wave" title="招手打招呼，附近镇民会回应 (快捷键 1)">1 招手</button>
+        <button type="button" data-emote="heart" title="开心比心 (快捷键 2)">2 比心</button>
+        <button type="button" data-emote="coffee" title="喝咖啡续命 (快捷键 3)">3 续命</button>
+        <button type="button" data-emote="firework" title="放一朵 3D 像素烟花！夜晚超美 (快捷键 4)">4 放烟花</button>
       </div>
 
       <!-- 3D 自由建造底部工具栏（按 B 开启/关闭） -->
@@ -344,7 +372,10 @@
 
   <script src="js/lib/three.min.js"></script>
   <script src="js/pixelArt3D.js"></script>
+  <script src="js/livingNpc3D.js"></script>
+  <script src="js/livingEnv3D.js"></script>
   <script src="js/townExtras3D.js"></script>
+  <script src="js/interior3D.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/data/gameData.js"></script>
   <script src="js/data/gameData_ext.js"></script>
