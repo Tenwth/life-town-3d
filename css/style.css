@@ -909,3 +909,272 @@ kbd {
   padding-top: 10px;
   border-top: 1px dashed var(--border);
 }
+
+/* ==================== 玩法大全 / 全站功能整合指南样式 ==================== */
+.hb-intro {
+  background: var(--paper-alt);
+  border-left: 3px solid var(--seal);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.hb-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.hb-tab {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  background: var(--paper-alt);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hb-tab.active {
+  background: var(--seal);
+  border-color: var(--seal);
+  color: #fff8ee;
+}
+
+.hb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.hb-card {
+  background: #fffdf7;
+  border: 1px solid var(--border);
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hb-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.hb-card strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.hb-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  background: var(--paper-alt);
+  border: 1px solid var(--border);
+  color: var(--seal);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hb-card p {
+  margin: 0;
+  font-size: 12.2px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.hb-keys {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.hb-key-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: #fffdf7;
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.hb-key-row kbd {
+  background: var(--paper-alt);
+  border: 1px solid var(--border);
+  padding: 2px 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.hb-quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.hb-quick-bar button {
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 680px) {
+  .hb-grid, .hb-keys { grid-template-columns: 1fr; }
+}
+
+/* ==================== 表情烟花条 / 《清溪小镇早报》 / 厨房料理食谱 ==================== */
+.emote-bar {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: flex;
+  gap: 5px;
+  z-index: 14;
+}
+
+.emote-bar button {
+  padding: 5px 9px;
+  font-size: 12px;
+  background: rgba(250, 246, 236, 0.92);
+  border: 1px solid var(--border);
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(34, 31, 26, 0.14);
+}
+
+.emote-bar button:hover {
+  border-color: var(--seal);
+  color: var(--seal);
+}
+
+.newspaper-sheet {
+  background: #f8f2e4;
+  border: 2px solid var(--ink);
+  padding: 14px 16px;
+}
+
+.news-masthead {
+  text-align: center;
+  border-bottom: 3px double var(--ink);
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+
+.news-masthead h4 {
+  margin: 0;
+  font-family: "Songti SC", "SimSun", serif;
+  font-size: 24px;
+  letter-spacing: 4px;
+}
+
+.news-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.news-lead {
+  padding: 10px 12px;
+  background: #fffdf7;
+  border-left: 4px solid var(--seal);
+  margin-bottom: 10px;
+}
+
+.news-lead strong {
+  display: block;
+  font-size: 15.5px;
+  margin-bottom: 4px;
+  color: var(--ink);
+}
+
+.news-lead p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.news-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.news-box {
+  background: #fffdf7;
+  border: 1px solid var(--border);
+  padding: 9px 10px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.news-box strong {
+  display: block;
+  color: var(--seal);
+  margin-bottom: 4px;
+}
+
+.recipe-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recipe-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #fffdf7;
+  border: 1px solid var(--border);
+}
+
+.recipe-card strong {
+  font-size: 14px;
+}
+
+.recipe-need {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.recipe-need .ok { color: var(--good); font-weight: 700; }
+.recipe-need .lack { color: var(--seal); }
+
+@media (max-width: 680px) {
+  .emote-bar { display: none; }
+  .news-cols { grid-template-columns: 1fr; }
+}
+
+/* ==================== 顶部按钮紧凑防拉长 & 桌面端防按键重叠修复 ==================== */
+.hud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.hud-actions button {
+  white-space: nowrap;
+  padding: 5px 8px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+@media (min-width: 901px) {
+  .mobile-pad {
+    display: none !important;
+  }
+}
