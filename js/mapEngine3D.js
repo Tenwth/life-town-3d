@@ -394,6 +394,11 @@
       this.pet = { active: false, x: 195, y: 365, yaw: 0, phase: 0, mesh: null };
       this.fireworks = [];
       this.fireworkSparks = [];
+      this._desiredCam = new THREE.Vector3();
+      this._geoFireworkSpark = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+      this.camTrauma = 0;
+      this.playerSquash = 0;
+      this.wasInAir = false;
       this.interior = window.HomeInterior3D
         ? new window.HomeInterior3D(this.renderer, this.pxTex, (act) => this.cb.onInteriorAction && this.cb.onInteriorAction(act))
         : null;
@@ -689,6 +694,10 @@
       }
     }
 
+    addTrauma(amount) {
+      this.camTrauma = Math.min(1, (this.camTrauma || 0) + amount);
+    }
+
     updateFireworks(dt) {
       for (let i = this.fireworks.length - 1; i >= 0; i--) {
         const fw = this.fireworks[i];
@@ -696,14 +705,17 @@
         if (fw.mesh.position.y >= fw.targetY) {
           const pos = fw.mesh.position.clone();
           this.scene.remove(fw.mesh);
+          if (fw.mesh.geometry) fw.mesh.geometry.dispose();
+          if (fw.mesh.material) fw.mesh.material.dispose();
           this.fireworks.splice(i, 1);
+          this.addTrauma(0.22);
           const palette = [fw.col, 0xfff3b0, 0xff8fab, 0x64dfdf];
           for (let k = 0; k < 24; k++) {
             const theta = Math.random() * Math.PI * 2;
             const phi = Math.random() * Math.PI;
             const spd = 4.2 + Math.random() * 4.5;
             const sp = new THREE.Mesh(
-              new THREE.BoxGeometry(0.24, 0.24, 0.24),
+              this._geoFireworkSpark,
               new THREE.MeshBasicMaterial({ color: palette[k % palette.length], transparent: true, opacity: 1, depthWrite: false })
             );
             sp.position.copy(pos);
@@ -728,6 +740,7 @@
         s.mesh.material.opacity = Math.max(0, s.life);
         if (s.life <= 0) {
           this.scene.remove(s.mesh);
+          if (s.mesh.material) s.mesh.material.dispose();
           this.fireworkSparks.splice(i, 1);
         }
       }
@@ -2028,10 +2041,12 @@
       this.lastTs = performance.now();
       const loop = (ts) => {
         if (!this.running) return;
-        const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
+        const dt = Math.min(0.05, Math.max(0, (ts - this.lastTs) / 1000));
         this.lastTs = ts;
-        this.update(dt);
-        this.render();
+        if (!document.hidden) {
+          this.update(dt);
+          this.render();
+        }
         requestAnimationFrame(loop);
       };
       requestAnimationFrame(loop);
@@ -2108,8 +2123,16 @@
         const dxAhead = (this.player.x - car.x) * car.dir;
         const dyLane = Math.abs(this.player.y - car.y);
         const blockedByPlayer = dxAhead > 16 && dxAhead < 105 && dyLane < 34;
+        let blockedByNpc = false;
+        for (const npc of this.npcs) {
+          const ndx = (npc.x - car.x) * car.dir;
+          if (ndx > 14 && ndx < 92 && Math.abs(npc.y - car.y) < 30) {
+            blockedByNpc = true;
+            break;
+          }
+        }
         const blockedByRed = this.livingEnv ? this.livingEnv.isRedLightForHorizontalCar(car.x, car.y, car.dir) : false;
-        const mustStop = blockedByPlayer || blockedByRed;
+        const mustStop = blockedByPlayer || blockedByNpc || blockedByRed;
 
         const targetSpd = mustStop ? 0 : car.speed;
         car.curSpeed = (car.curSpeed == null ? car.speed : car.curSpeed);
@@ -2243,6 +2266,7 @@
           playerMoved: this.playerMovedThisFrame,
           isSprinting: isSpr,
           onChainReact: (kind, rx, ry, type) => {
+            this.addTrauma(kind === "hydrant" ? 0.2 : 0.14);
             const msgMap = {
               hydrant: ["哇！消防栓喷水啦，正好降温！", "快看！路边喷出大水柱啦！"],
               cone:    ["哎哟路障都被撞飞了！", "慢点慢点，刚摆好的锥桶！"],
@@ -2281,6 +2305,10 @@
         fl.sprite.material.opacity = Math.min(1, fl.life);
         if (fl.life <= 0) {
           this.scene.remove(fl.sprite);
+          if (fl.sprite.material) {
+            if (fl.sprite.material.map) fl.sprite.material.map.dispose();
+            fl.sprite.material.dispose();
+          }
           this.floaters.splice(i, 1);
         }
       }
@@ -2291,6 +2319,8 @@
         d.mesh.scale.setScalar(Math.max(0.01, d.life * 2.2));
         if (d.life <= 0) {
           this.scene.remove(d.mesh);
+          if (d.mesh.geometry) d.mesh.geometry.dispose();
+          if (d.mesh.material) d.mesh.material.dispose();
           this.dustParticles.splice(i, 1);
         }
       }
@@ -2322,19 +2352,57 @@
         this.playerMesh.add(this.playerNameSprite);
       }
 
-      // 平滑第三人称镜头（支持俯视盆景 / 近景漫步一键切换）+ 建筑遮挡自动透视 + 雨天柔和雷闪
+      // 平滑第三人称镜头（帧率无关指数平滑 + 近景贴墙防穿模拉近 + 地图边界钳制 + 轻量创伤震动）
       const px = this.player.x * S;
       const pz = this.player.y * S;
       const isStroll = this.cameraMode === "stroll";
       const pitch = isStroll ? 0.36 : this.camPitch;
-      const dist = isStroll ? Math.min(this.camDist, 12.5) : this.camDist;
-      const desiredCam = new THREE.Vector3(
-        px + Math.sin(this.camYaw) * Math.cos(pitch) * dist,
-        Math.max(2.4, Math.sin(pitch) * dist + (isStroll ? 0.8 : 0)),
-        pz + Math.cos(this.camYaw) * Math.cos(pitch) * dist
-      );
-      this.camera.position.lerp(desiredCam, Math.min(1, dt * 7.5));
-      this.camera.lookAt(px, isStroll ? 1.65 : 1.1, pz);
+      let dist = isStroll ? Math.min(this.camDist, 12.5) : this.camDist;
+      const dirX = Math.sin(this.camYaw) * Math.cos(pitch);
+      const dirZ = Math.cos(this.camYaw) * Math.cos(pitch);
+
+      // 近景漫步时检测镜头落点是否碰建筑墙，若碰到则平滑拉近避免穿进室内
+      if (isStroll) {
+        for (let f = 1.0; f >= 0.42; f -= 0.14) {
+          const testWx = (px + dirX * dist * f) / S;
+          const testWz = (pz + dirZ * dist * f) / S;
+          if (!this.isBlocked(testWx, testWz)) {
+            dist *= f;
+            break;
+          }
+        }
+      }
+
+      const targetX = Math.max(-8, Math.min(W3 + 8, px + dirX * dist));
+      const targetY = Math.max(2.4, Math.sin(pitch) * dist + (isStroll ? 0.8 : 0));
+      const targetZ = Math.max(-8, Math.min(H3 + 12, pz + dirZ * dist));
+      this._desiredCam.set(targetX, targetY, targetZ);
+
+      const camSmooth = 1 - Math.exp(-7.5 * dt);
+      this.camera.position.lerp(this._desiredCam, camSmooth);
+
+      // 极克制的创伤型微震（烟花/撞击触发，平方衰减，绝不头晕）
+      let shakeX = 0;
+      let shakeY = 0;
+      if (this.camTrauma > 0.001) {
+        const sq = this.camTrauma * this.camTrauma * 0.28;
+        shakeX = Math.sin(this.timeTick * 58) * sq;
+        shakeY = Math.cos(this.timeTick * 67) * sq * 0.7;
+        this.camTrauma = Math.max(0, this.camTrauma - dt * 1.9);
+      }
+      this.camera.lookAt(px + shakeX, (isStroll ? 1.65 : 1.1) + shakeY, pz);
+
+      // 跳跃落地微弹性挤压拉伸手感（Squash & Stretch）
+      const inAir = (this.player.jumpH || 0) > 0.05;
+      if (this.wasInAir && !inAir) this.playerSquash = 0.16;
+      this.wasInAir = inAir;
+      if (this.playerSquash > 0.001 && this.playerMesh) {
+        this.playerSquash = Math.max(0, this.playerSquash - dt * 1.4);
+        const sq = this.playerSquash;
+        this.playerMesh.scale.set(1 + sq * 0.65, 1 - sq * 0.85, 1 + sq * 0.65);
+      } else if (this.playerMesh && (this.playerMesh.scale.x !== 1 || this.playerMesh.scale.y !== 1)) {
+        this.playerMesh.scale.set(1, 1, 1);
+      }
       this.updateBuildingOcclusion();
 
       const tm = TIMES[this.timeIndex];

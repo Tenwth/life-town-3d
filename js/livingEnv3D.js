@@ -40,6 +40,14 @@
       this.splashCd = 0;
       this.timeTick = 0;
 
+      // 复用共享几何体与临时颜色对象，彻底杜绝每帧 GC 与显存泄漏
+      this._tmpColorA = new THREE.Color();
+      this._tmpColorB = new THREE.Color();
+      this._geoRipple = new THREE.RingGeometry(0.08, 0.14, 10);
+      this._geoFootWalk = new THREE.PlaneGeometry(0.22, 0.26);
+      this._geoFootCar = new THREE.PlaneGeometry(0.2, 0.55);
+      this._geoDrop = new THREE.BoxGeometry(0.18, 0.22, 0.18);
+
       this.initPuddles();
       this.initTrafficLights();
       this.initLightPools();
@@ -363,37 +371,39 @@
       this.wetness += (wantWet - this.wetness) * Math.min(1, dt * wetRate);
       if (this.wetness < 0.005) this.wetness = 0;
 
-      // 柏油路面随湿润度变深反光
-      const dryGray = 0xc2c5cc;
-      const wetGray = 0x737b8a;
-      const tmpC = new THREE.Color(dryGray).lerp(new THREE.Color(wetGray), this.wetness);
+      // 柏油路面随湿润度变深反光（复用临时 Color，避免每帧分配 GC）
+      this._tmpColorA.setHex(0xc2c5cc);
+      this._tmpColorB.setHex(0x737b8a);
+      this._tmpColorA.lerp(this._tmpColorB, this.wetness);
       for (const rm of this.roadMats) {
-        rm.color.copy(tmpC);
+        rm.color.copy(this._tmpColorA);
         if (rm.shininess != null) rm.shininess = 10 + this.wetness * 85;
       }
 
       // 14 处路面水洼：随湿度显隐、随天色/夜色实时变反光色！
-      const puddleCol = new THREE.Color(skyHex).lerp(new THREE.Color(nightFactor >= 0.5 ? 0xffb866 : 0xb8e6ff), 0.35);
+      this._tmpColorA.setHex(skyHex);
+      this._tmpColorB.setHex(nightFactor >= 0.5 ? 0xffb866 : 0xb8e6ff);
+      this._tmpColorA.lerp(this._tmpColorB, 0.35);
       for (const pd of this.puddles) {
         if (this.wetness > 0.06) {
           pd.mesh.visible = true;
           const sc = 0.4 + 0.6 * this.wetness;
           pd.mesh.scale.set(sc, sc, 1);
           pd.mat.opacity = Math.min(0.68, this.wetness * 0.72);
-          pd.mat.color.copy(puddleCol);
+          pd.mat.color.copy(this._tmpColorA);
         } else {
           pd.mesh.visible = false;
         }
       }
 
-      // 雨天在水洼上冒出像素雨滴涟漪
+      // 雨天在水洼上冒出像素雨滴涟漪（共享几何体 + 消失时释放材质）
       if (weather === "rain" && this.wetness > 0.2) {
         this.rippleTimer -= dt;
         if (this.rippleTimer <= 0) {
           this.rippleTimer = 0.22;
           const pd = this.puddles[Math.floor(Math.random() * this.puddles.length)];
           const ring = new THREE.Mesh(
-            new THREE.RingGeometry(0.08, 0.14, 10),
+            this._geoRipple,
             new THREE.MeshBasicMaterial({ color: 0xdff6ff, side: THREE.DoubleSide, transparent: true, opacity: 0.7, depthWrite: false })
           );
           ring.rotation.x = -Math.PI / 2;
@@ -414,6 +424,7 @@
         rp.mesh.material.opacity = Math.max(0, rp.life * 1.2);
         if (rp.life <= 0) {
           this.group.remove(rp.mesh);
+          if (rp.mesh.material) rp.mesh.material.dispose();
           this.puddleRipples.splice(i, 1);
         }
       }
@@ -447,7 +458,7 @@
           const sin = Math.sin(player.yaw);
           offsets.forEach((lat) => {
             const fp = new THREE.Mesh(
-              new THREE.PlaneGeometry(isCar ? 0.2 : 0.22, isCar ? 0.55 : 0.26),
+              isCar ? this._geoFootCar : this._geoFootWalk,
               new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.42, depthWrite: false })
             );
             fp.rotation.x = -Math.PI / 2;
@@ -478,6 +489,7 @@
         if (f.life < 3) f.mesh.material.opacity = Math.max(0, (f.life / 3) * 0.42);
         if (f.life <= 0) {
           this.group.remove(f.mesh);
+          if (f.mesh.material) f.mesh.material.dispose();
           this.footprints.splice(i, 1);
         }
       }
@@ -614,7 +626,7 @@
           if (hy.emitAcc >= 0.06) {
             hy.emitAcc = 0;
             const drop = new THREE.Mesh(
-              new THREE.BoxGeometry(0.18, 0.22, 0.18),
+              this._geoDrop,
               new THREE.MeshBasicMaterial({ color: 0x9ce3ff, transparent: true, opacity: 0.88, depthWrite: false })
             );
             drop.position.set(hy.x * S, 0.88, hy.y * S);
@@ -631,7 +643,7 @@
         }
       }
 
-      // 通用水花/喷泉微粒物理更新
+      // 通用水花/喷泉微粒物理更新（消失时释放材质防止显存泄漏）
       for (let i = this.fxParticles.length - 1; i >= 0; i--) {
         const fx = this.fxParticles[i];
         fx.life -= dt;
@@ -642,6 +654,8 @@
         fx.mesh.material.opacity = Math.max(0, fx.life * 1.1);
         if (fx.life <= 0) {
           this.group.remove(fx.mesh);
+          if (fx.mesh.geometry && fx.mesh.geometry !== this._geoDrop) fx.mesh.geometry.dispose();
+          if (fx.mesh.material) fx.mesh.material.dispose();
           this.fxParticles.splice(i, 1);
         }
       }

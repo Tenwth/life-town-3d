@@ -3,7 +3,11 @@
  * 灵感源自 GitHub: StarKnightt/summer-cycle（纯 Web Audio API 代码生成四时段音乐与环境音，零音频文件）
  */
 (function () {
+  const AUDIO_PREF_KEY = "life_town_audio_prefs_v1";
   let ctx = null;
+  let masterGain = null;
+  let bgmGain = null;
+  let sfxGain = null;
   let muted = false;
   let musicOn = false; // 默认安静不打扰，玩家点「音乐」或按 M 再开启轻柔环境乐
   let musicMood = 0; // 0:清晨 1:正午 2:黄昏 3:夜晚
@@ -13,11 +17,34 @@
   let ambFilter = null;
   let ambStarted = false;
 
+  try {
+    const saved = JSON.parse(localStorage.getItem(AUDIO_PREF_KEY) || "null");
+    if (saved && typeof saved === "object") {
+      if (typeof saved.muted === "boolean") muted = saved.muted;
+      if (typeof saved.musicOn === "boolean") musicOn = saved.musicOn;
+    }
+  } catch {}
+
+  function saveAudioPrefs() {
+    try { localStorage.setItem(AUDIO_PREF_KEY, JSON.stringify({ muted, musicOn })); } catch {}
+  }
+
   function getCtx() {
     if (muted) return null;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
-    if (!ctx) ctx = new AC();
+    if (!ctx) {
+      ctx = new AC();
+      masterGain = ctx.createGain();
+      masterGain.gain.value = 1.0;
+      masterGain.connect(ctx.destination);
+      bgmGain = ctx.createGain();
+      bgmGain.gain.value = 0.85;
+      bgmGain.connect(masterGain);
+      sfxGain = ctx.createGain();
+      sfxGain.gain.value = 1.0;
+      sfxGain.connect(masterGain);
+    }
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
     return ctx;
   }
@@ -50,12 +77,12 @@
 
       src.connect(ambFilter);
       ambFilter.connect(ambGain);
-      ambGain.connect(c.destination);
+      ambGain.connect(bgmGain || c.destination);
       src.start();
     } catch {}
   }
 
-  function tone(freq, dur, type = "triangle", vol = 0.06, delay = 0) {
+  function tone(freq, dur, type = "triangle", vol = 0.06, delay = 0, bus = "sfx") {
     const c = getCtx();
     if (!c) return;
     const now = c.currentTime + delay;
@@ -67,7 +94,8 @@
     g.gain.exponentialRampToValueAtTime(vol, now + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     o.connect(g);
-    g.connect(c.destination);
+    g.connect(bus === "bgm" ? (bgmGain || c.destination) : (sfxGain || c.destination));
+    o.onended = () => { try { o.disconnect(); g.disconnect(); } catch {} };
     o.start(now);
     o.stop(now + dur + 0.03);
   }
@@ -85,7 +113,8 @@
     g.gain.exponentialRampToValueAtTime(vol, now + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     o.connect(g);
-    g.connect(c.destination);
+    g.connect(sfxGain || c.destination);
+    o.onended = () => { try { o.disconnect(); g.disconnect(); } catch {} };
     o.start(now);
     o.stop(now + dur + 0.02);
   }
@@ -102,17 +131,18 @@
   const MELODY_PATTERN = [0, 2, 4, 3, 2, 5, 4, -1, 1, 3, 4, 2, 0, 2, 1, -1];
 
   function scheduleBgmTick() {
-    if (bgmTimer) clearTimeout(bgmTimer);
+    if (bgmTimer) { clearTimeout(bgmTimer); bgmTimer = null; }
+    if (!musicOn || muted) return;
     const cfg = MOOD_SCALES[musicMood] || MOOD_SCALES[0];
-    if (!muted && musicOn && ctx && ctx.state === "running") {
+    if (ctx && ctx.state === "running") {
       const idx = MELODY_PATTERN[bgmStep % MELODY_PATTERN.length];
       if (idx >= 0) {
         const f = cfg.notes[idx % cfg.notes.length];
-        tone(f, (cfg.tempo / 1000) * 1.45, cfg.wave, cfg.vol, 0);
+        tone(f, (cfg.tempo / 1000) * 1.45, cfg.wave, cfg.vol, 0, "bgm");
       }
       if (bgmStep % 4 === 0) {
         const bf = cfg.bass[(bgmStep / 4) % cfg.bass.length];
-        tone(bf, (cfg.tempo / 1000) * 3.4, "sine", cfg.vol * 0.72, 0);
+        tone(bf, (cfg.tempo / 1000) * 3.4, "sine", cfg.vol * 0.72, 0, "bgm");
       }
       bgmStep++;
     }
@@ -120,27 +150,39 @@
   }
 
   function startBgmLoop() {
+    if (!musicOn || muted) return;
     if (!bgmTimer) scheduleBgmTick();
+  }
+
+  function stopBgmLoop() {
+    if (bgmTimer) { clearTimeout(bgmTimer); bgmTimer = null; }
   }
 
   window.TownSound = {
     setMuted(v) {
       muted = Boolean(v);
-      if (ambGain && ctx && muted) {
-        ambGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
+      saveAudioPrefs();
+      if (muted) {
+        stopBgmLoop();
+        if (ambGain && ctx) ambGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
+      } else if (musicOn) {
+        getCtx();
+        startBgmLoop();
       }
     },
     isMuted() { return muted; },
     setMusicOn(v) {
       musicOn = Boolean(v);
-      if (musicOn) { getCtx(); startBgmLoop(); }
+      saveAudioPrefs();
+      if (musicOn && !muted) { getCtx(); startBgmLoop(); }
+      else { stopBgmLoop(); }
     },
     isMusicOn() { return musicOn; },
     setMusicMood(timeIdx) {
       musicMood = Math.max(0, Math.min(3, Number(timeIdx) || 0));
-      startBgmLoop();
+      if (musicOn && !muted) startBgmLoop();
     },
-    click() { getCtx(); startBgmLoop(); tone(520, 0.05, "triangle", 0.05); },
+    click() { getCtx(); tone(520, 0.05, "triangle", 0.05); },
     step() { tone(140 + Math.random() * 35, 0.032, "sine", 0.022); },
     jump() { glide(260, 520, 0.12, "sine", 0.055); },
     bump() { glide(180, 90, 0.11, "triangle", 0.065); },
@@ -155,7 +197,7 @@
       glide(320, 920, 0.28, "sine", 0.038, 0);
       [580, 740, 980, 660].forEach((f, i) => tone(f, 0.18, "triangle", 0.042, 0.32 + i * 0.03));
     },
-    talk() { getCtx(); startBgmLoop(); tone(360 + Math.random() * 120, 0.055, "square", 0.025); },
+    talk() { getCtx(); tone(360 + Math.random() * 120, 0.055, "square", 0.025); },
     good() { tone(523, 0.1, "triangle", 0.06, 0); tone(659, 0.14, "triangle", 0.06, 0.07); },
     achieve() {
       [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.16, "triangle", 0.055, i * 0.075));

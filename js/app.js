@@ -94,6 +94,8 @@
     if (!game || !game.alive) return;
     try {
       const payload = {
+        version: 2,
+        savedAt: Date.now(),
         name: game.name,
         shirt: mapEngine ? mapEngine.player.shirt : setup.shirt,
         age: game.age,
@@ -127,10 +129,55 @@
     } catch {}
   }
 
+  function migrateActiveRun(data) {
+    if (!data || typeof data !== "object") return null;
+    const d = Object.assign({
+      version: 2,
+      name: "程星河",
+      shirt: "#c25338",
+      age: 18,
+      alive: true,
+      energy: 100,
+      maxEnergy: 100,
+      hp: 90,
+      cash: 500,
+      job: "student",
+      vehicle: "walk",
+      house: "rent",
+      talents: [],
+      stats: { CHR: 5, INT: 5, STR: 5, SPR: 5 },
+      skills: { code: 0, art: 0, cook: 0, trade: 0, social: 0 },
+      bag: {},
+      quests: {},
+      stocks: {},
+      marketHint: null,
+      flags: [],
+      triggeredEvents: [],
+      affinities: {},
+      chattedThisYear: [],
+      encounteredThisYear: false,
+      logs: [],
+      placedDecors: [],
+      garden: [null, null, null, null],
+      playerX: 230,
+      playerY: 355
+    }, data);
+    if (!Array.isArray(d.placedDecors)) d.placedDecors = [];
+    if (!Array.isArray(d.garden) || d.garden.length !== 4) d.garden = [null, null, null, null];
+    if (!Array.isArray(d.flags)) d.flags = [];
+    if (!Array.isArray(d.triggeredEvents)) d.triggeredEvents = [];
+    if (!Array.isArray(d.chattedThisYear)) d.chattedThisYear = [];
+    if (!Array.isArray(d.logs)) d.logs = [];
+    if (!d.skills || typeof d.skills !== "object") d.skills = { code: 0, art: 0, cook: 0, trade: 0, social: 0 };
+    if (!d.stocks || typeof d.stocks !== "object") d.stocks = {};
+    d.version = 2;
+    return d;
+  }
+
   function loadActiveRun() {
     try {
       const raw = localStorage.getItem(RUN_SAVE_KEY);
-      return raw ? JSON.parse(raw) : null;
+      return raw ? migrateActiveRun(JSON.parse(raw)) : null;
     } catch {
       return null;
     }
@@ -2403,11 +2450,12 @@
     $("btn-close-dlg").addEventListener("click", closeDialogue);
     $("interact-prompt").addEventListener("click", () => mapEngine && mapEngine.triggerNearestInteraction());
 
+    $("btn-music").textContent = FX.isMusicOn && FX.isMusicOn() ? "音乐开" : "音乐关";
     $("btn-music").addEventListener("click", () => {
       if (!FX.setMusicOn) return;
       FX.setMusicOn(!FX.isMusicOn());
       $("btn-music").textContent = FX.isMusicOn() ? "音乐开" : "音乐关";
-      pushBanner(FX.isMusicOn() ? "已开启四时段治愈背景音乐（清晨/正午/黄昏/夜晚自动换曲）" : "已关闭背景音乐");
+      pushBanner(FX.isMusicOn() ? "已开启四时段轻柔背景音乐（清晨/正午/黄昏/夜晚自动换曲）" : "已关闭背景音乐");
     });
 
     $("btn-exit-interior").addEventListener("click", () => handleInteriorAction("exit"));
@@ -2418,10 +2466,17 @@
       btn.addEventListener("click", () => handleEmoteOrFirework(btn.dataset.emote));
     });
 
+    $("btn-mute").textContent = FX.isMuted && FX.isMuted() ? "音效关" : "音效开";
     $("btn-mute").addEventListener("click", () => {
       FX.setMuted(!FX.isMuted());
       $("btn-mute").textContent = FX.isMuted() ? "音效关" : "音效开";
     });
+
+    // 页面切换或关闭前自动兜底保存当前进度，防丢档
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) saveActiveRun();
+    });
+    window.addEventListener("pagehide", () => saveActiveRun());
 
     $("modal-backdrop").addEventListener("click", () => $("modal-drawer").classList.add("hidden"));
     $("btn-modal-close").addEventListener("click", () => $("modal-drawer").classList.add("hidden"));
