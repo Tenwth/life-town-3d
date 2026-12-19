@@ -122,6 +122,7 @@
         logs: game.logs.slice(-60),
         placedDecors: game.placedDecors || [],
         garden: game.garden || [null, null, null, null],
+        shopLevels: game.shopLevels || {},
         playerX: mapEngine ? mapEngine.player.x : 230,
         playerY: mapEngine ? mapEngine.player.y : 355
       };
@@ -159,11 +160,13 @@
       logs: [],
       placedDecors: [],
       garden: [null, null, null, null],
+      shopLevels: {},
       playerX: 230,
       playerY: 355
     }, data);
     if (!Array.isArray(d.placedDecors)) d.placedDecors = [];
     if (!Array.isArray(d.garden) || d.garden.length !== 4) d.garden = [null, null, null, null];
+    if (!d.shopLevels || typeof d.shopLevels !== "object") d.shopLevels = {};
     if (!Array.isArray(d.flags)) d.flags = [];
     if (!Array.isArray(d.triggeredEvents)) d.triggeredEvents = [];
     if (!Array.isArray(d.chattedThisYear)) d.chattedThisYear = [];
@@ -254,6 +257,21 @@
         updateHud();
       },
       getNpcMarker: (npcId) => getNpcQuestMarker(npcId),
+      getQuestTargetPos: () => {
+        if (!game || !mapEngine) return null;
+        // 优先定位当前进行中委托的目标 NPC（或头顶带 ! 的可接委托 NPC）
+        const activeQ = (EXT.QUESTS || []).find((q) => game.quests[q.id] === "active");
+        if (activeQ && mapEngine.npcs) {
+          const targetId = activeQ.targetNpc || activeQ.giver;
+          const n = mapEngine.npcs.find((x) => x.cfg.id === targetId);
+          if (n) return { x: n.x, y: n.y };
+        }
+        if (mapEngine.npcs) {
+          const giver = mapEngine.npcs.find((x) => getNpcQuestMarker(x.cfg.id) === "!");
+          if (giver) return { x: giver.x, y: giver.y };
+        }
+        return null;
+      },
       getPlayerState: () => ({
         age: game ? game.age : 6,
         name: game ? game.name : "我",
@@ -496,6 +514,7 @@
     if (mapEngine.syncPlacedDecors) mapEngine.syncPlacedDecors(game.placedDecors || []);
     if (mapEngine.syncGardenPlots) mapEngine.syncGardenPlots(game.garden || [null, null, null, null]);
     if (mapEngine.setPetActive) mapEngine.setPetActive(game.has("pet_shiba"));
+    if (mapEngine.syncShopUpgrades) mapEngine.syncShopUpgrades(game.shopLevels || {});
   }
 
   function handleCyclePixelMode() {
@@ -574,7 +593,8 @@
       triggeredEvents: new Set(raw.triggeredEvents || []),
       chattedThisYear: new Set(raw.chattedThisYear || []),
       placedDecors: Array.isArray(raw.placedDecors) ? raw.placedDecors : [],
-      garden: Array.isArray(raw.garden) ? raw.garden : [null, null, null, null]
+      garden: Array.isArray(raw.garden) ? raw.garden : [null, null, null, null],
+      shopLevels: (raw.shopLevels && typeof raw.shopLevels === "object") ? raw.shopLevels : {}
     }));
     ensureMapEngine();
     mapEngine.resetPlayer(raw.shirt || setup.shirt);
@@ -787,6 +807,7 @@
       encounteredThisYear: false,
       placedDecors: [],
       garden: [null, null, null, null],
+      shopLevels: {},
       logs: [],
 
       has(f) { return this.flags.has(f); },
@@ -1612,6 +1633,22 @@
     if (game.age >= 18 && houseObj.rent > 0) game.cash = Math.max(0, game.cash - houseObj.rent);
     if (houseObj.spr > 0) game.stats.SPR += houseObj.spr;
     if (game.has("retired")) game.cash += 12000;
+    // 小镇商铺投资年度分红（借鉴 SimCity / CubeCity 繁荣度经营）
+    if (window.AnimeUpgrade3D && game.shopLevels) {
+      let totalDiv = 0;
+      let intBonus = 0;
+      for (const s of window.AnimeUpgrade3D.SHOP_INVESTMENTS) {
+        const lv = Number(game.shopLevels[s.id]) || 1;
+        if (lv === 2) { totalDiv += s.lv2Div; if (s.intBonus) intBonus += s.intBonus; }
+        else if (lv >= 3) { totalDiv += s.lv3Div; if (s.intBonus) intBonus += s.intBonus * 2; }
+      }
+      if (totalDiv > 0) {
+        game.cash += totalDiv;
+        if (intBonus > 0) game.stats.INT += intBonus;
+        game.log(`商铺投资年度分红到账 +${fmtMoney(totalDiv)}${intBonus ? `（书院书香 智力+${intBonus}）` : ""}！`);
+        pushBanner(`小镇商铺年度分红到账 +${fmtMoney(totalDiv)}！`);
+      }
+    }
     game.hp = Math.min(100, game.hp + (game.age < 50 ? 12 : 5));
 
     const env = mapEngine.setSeasonAndWeather(game.age);
@@ -1834,7 +1871,67 @@
     FX.click();
     const body = $("modal-body");
 
-    if (type === "kitchen") {
+    if (type === "invest") {
+      const shops = (window.AnimeUpgrade3D && window.AnimeUpgrade3D.SHOP_INVESTMENTS) || [];
+      if (!game.shopLevels) game.shopLevels = {};
+      let prosperity = 0;
+      let yearlyDiv = 0;
+      shops.forEach((s) => {
+        const lv = Number(game.shopLevels[s.id]) || 1;
+        prosperity += (lv - 1) * 18;
+        if (lv === 2) yearlyDiv += s.lv2Div;
+        if (lv >= 3) yearlyDiv += s.lv3Div;
+      });
+      $("modal-title").textContent = "小镇商铺投资 · 繁荣度与 3D 升级";
+      body.innerHTML = `
+        <div class="invest-summary">
+          <div><strong>小镇繁荣度：</strong>${prosperity} / ${shops.length * 36}</div>
+          <div><strong>每年分红：</strong>${fmtMoney(yearlyDiv)}/年 · <strong>现金：</strong>${fmtMoney(game.cash)}</div>
+        </div>
+        <div class="hb-intro">投资升级小镇地标后，不仅每年过年自动领分红，<strong>3D 小镇里的对应建筑会立刻挂上日式灯笼、鲜花木箱、二层阁楼与发光招牌</strong>！</div>
+        ${shops.map((s) => {
+          const lv = Number(game.shopLevels[s.id]) || 1;
+          const nextCost = lv === 1 ? s.lv2Cost : lv === 2 ? s.lv3Cost : 0;
+          const nextDiv = lv === 1 ? s.lv2Div : lv === 2 ? s.lv3Div : s.lv3Div;
+          const canBuy = nextCost > 0 && game.cash >= nextCost;
+          return `
+            <div class="invest-card">
+              <div>
+                <strong>${s.name}</strong><span class="invest-lv-badge">Lv.${lv}</span>
+                <div class="muted" style="font-size:12px;margin-top:3px;">${s.desc}</div>
+                <div style="font-size:12px;margin-top:4px;color:#7c4a15;">
+                  ${lv >= 3 ? `已满级 · 每年分红 ${fmtMoney(s.lv3Div)}` : `升级至 Lv.${lv + 1}：每年分红 ${fmtMoney(nextDiv)}`}
+                </div>
+              </div>
+              ${lv >= 3
+                ? `<button type="button" class="btn-secondary" disabled>已满级</button>`
+                : `<button type="button" class="${canBuy ? "btn-primary" : "btn-secondary"}" data-invest-shop="${s.id}" ${canBuy ? "" : "disabled"}>投资 ${fmtMoney(nextCost)}</button>`
+              }
+            </div>
+          `;
+        }).join("")}
+      `;
+      body.querySelectorAll("[data-invest-shop]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sid = btn.dataset.investShop;
+          const shop = shops.find((x) => x.id === sid);
+          if (!shop) return;
+          const lv = Number(game.shopLevels[sid]) || 1;
+          const cost = lv === 1 ? shop.lv2Cost : lv === 2 ? shop.lv3Cost : 0;
+          if (!cost || game.cash < cost) return;
+          game.cash -= cost;
+          game.shopLevels[sid] = lv + 1;
+          game.stats.SPR += 2;
+          FX.achieve();
+          game.log(`投资 ${fmtMoney(cost)} 将【${shop.name}】升级到 Lv.${lv + 1}，3D 街景焕然一新！`);
+          if (mapEngine && mapEngine.syncShopUpgrades) mapEngine.syncShopUpgrades(game.shopLevels);
+          pushBanner(`【${shop.name}】已升至 Lv.${lv + 1}！快去 3D 小镇看看新外观！`);
+          updateHud();
+          saveActiveRun();
+          openDrawer("invest");
+        });
+      });
+    } else if (type === "kitchen") {
       $("modal-title").textContent = "自家灶台 · 小镇料理烹饪食谱";
       const recipes = EXT.RECIPES || [];
       body.innerHTML = `
@@ -2442,6 +2539,61 @@
     $("btn-open-friends").addEventListener("click", () => openDrawer("friends"));
     $("btn-build-mode").addEventListener("click", () => handleToggleBuildMode());
     $("btn-build-close").addEventListener("click", () => handleToggleBuildMode(false));
+    const investBtn = $("btn-open-invest");
+    if (investBtn) investBtn.addEventListener("click", () => openDrawer("invest"));
+
+    // 日漫自由摄影与时段/天气氛围控制台
+    function togglePhotoDock(force) {
+      const dock = $("photo-dock");
+      if (!dock) return;
+      const show = typeof force === "boolean" ? force : dock.classList.contains("hidden");
+      dock.classList.toggle("hidden", !show);
+      if (!show) {
+        document.body.classList.remove("photo-pure-mode");
+        const ep = $("btn-exit-pure");
+        if (ep) ep.classList.add("hidden");
+      }
+    }
+    function setPurePhotoMode(on) {
+      document.body.classList.toggle("photo-pure-mode", !!on);
+      const ep = $("btn-exit-pure");
+      if (ep) ep.classList.toggle("hidden", !on);
+    }
+    const photoBtn = $("btn-photo-mode");
+    if (photoBtn) photoBtn.addEventListener("click", () => { FX.click(); togglePhotoDock(); });
+    const photoClose = $("btn-photo-close");
+    if (photoClose) photoClose.addEventListener("click", () => togglePhotoDock(false));
+    const photoPure = $("btn-photo-pure");
+    if (photoPure) photoPure.addEventListener("click", () => { FX.click(); setPurePhotoMode(true); });
+    const exitPure = $("btn-exit-pure");
+    if (exitPure) exitPure.addEventListener("click", () => { FX.click(); setPurePhotoMode(false); togglePhotoDock(true); });
+    const photoSnap = $("btn-photo-snap");
+    if (photoSnap) photoSnap.addEventListener("click", () => exportTownPostcard());
+    document.querySelectorAll("[data-photo-time]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!mapEngine || !mapEngine.setTimeAndWeather) return;
+        FX.click();
+        const env = mapEngine.setTimeAndWeather(Number(btn.dataset.photoTime), null);
+        if (env) {
+          const wLbl = env.weather === "rain" ? "小雨" : env.weather === "snow" ? "飘雪" : "晴";
+          $("hud-season").textContent = `${env.season.name}·${env.time.name}·${wLbl}`;
+          pushBanner(`氛围已切换至【${env.time.name}】，镇民也开始按新时段作息走动了！`);
+        }
+      });
+    });
+    document.querySelectorAll("[data-photo-weather]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!mapEngine || !mapEngine.setTimeAndWeather) return;
+        FX.click();
+        const env = mapEngine.setTimeAndWeather(null, btn.dataset.photoWeather);
+        if (env) {
+          const wLbl = env.weather === "rain" ? "小雨" : env.weather === "snow" ? "飘雪" : "晴";
+          $("hud-season").textContent = `${env.season.name}·${env.time.name}·${wLbl}`;
+          pushBanner(`天气已切换为【${wLbl}】`);
+        }
+      });
+    });
+
     $("btn-open-handbook").addEventListener("click", () => openHandbook("world"));
     $("btn-toggle-cam").addEventListener("click", handleToggleCamMode);
     $("btn-pixel-mode").addEventListener("click", handleCyclePixelMode);
@@ -2510,6 +2662,11 @@
         return;
       }
       if (e.code === "Escape") {
+        if (document.body.classList.contains("photo-pure-mode")) {
+          setPurePhotoMode(false);
+          return;
+        }
+        togglePhotoDock(false);
         if (mapEngine && mapEngine.isInInterior && mapEngine.isInInterior() && $("modal-drawer").classList.contains("hidden")) {
           exitHomeInteriorUI();
         }
@@ -2518,6 +2675,14 @@
         closeFishingModal();
         closeStockModal();
         $("modal-drawer").classList.add("hidden");
+      }
+      if (e.code === "KeyF" && $("dialogue-box").classList.contains("hidden") && $("modal-drawer").classList.contains("hidden")) {
+        if (document.body.classList.contains("photo-pure-mode")) {
+          setPurePhotoMode(false);
+          togglePhotoDock(true);
+        } else {
+          togglePhotoDock();
+        }
       }
       if (e.code === "KeyM" && $("dialogue-box").classList.contains("hidden")) {
         $("btn-music").click();

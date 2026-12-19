@@ -183,6 +183,25 @@
       hairTop.position.set(0, 0.52, -0.02);
       hairTop.castShadow = true;
       const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.36, 0.16), hairMat);
+      // 日漫两侧鬓角碎发 + 额前立体刘海
+      const sideLockL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.12), hairMat);
+      sideLockL.position.set(-0.27, 0.24, 0.23);
+      const sideLockR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.12), hairMat);
+      sideLockR.position.set(0.27, 0.24, 0.23);
+      headGroup.add(sideLockL, sideLockR);
+      // 青春角色头顶元气呆毛 (Ahoge)
+      if (!traits.elder) {
+        const ahoge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.08), hairMat);
+        ahoge.position.set(0.05, 0.69, 0.06);
+        ahoge.rotation.z = -0.35;
+        headGroup.add(ahoge);
+      }
+      // 日系水手领 / 小领结装饰
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.36), new THREE.MeshLambertMaterial({ color: 0xfffaf0 }));
+      collar.position.set(0, 0.65, 0.02);
+      const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.08), new THREE.MeshLambertMaterial({ color: cfg.id === "npc_deer" ? 0xff5e7e : 0xd9483b }));
+      ribbon.position.set(0, 0.58, 0.21);
+      upperBody.add(collar, ribbon);
       hairBack.position.set(0, 0.3, -0.25);
       headGroup.add(hairTop, hairBack);
 

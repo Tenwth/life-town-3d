@@ -272,40 +272,58 @@
         ctx.fillRect(11, 11, 1, 2);
       }
 
-      // 眼睛（支持正常 / 眨眼 / 开心弯眼 / 惊讶圆眼）
+      // 日漫风格眼睛（双层虹膜 + 闪烁大高光 + 细腻睫毛，支持正常/眨眼/开心弯眼/惊讶圆眼）
       if (expr === "blink") {
         ctx.fillStyle = "#1c1816";
-        ctx.fillRect(3, 7, 3, 1);
-        ctx.fillRect(10, 7, 3, 1);
+        ctx.fillRect(2, 7, 4, 1);
+        ctx.fillRect(10, 7, 4, 1);
       } else if (expr === "happy") {
         ctx.fillStyle = "#1c1816";
-        ctx.fillRect(3, 7, 1, 1); ctx.fillRect(4, 6, 1, 1); ctx.fillRect(5, 7, 1, 1);
-        ctx.fillRect(10, 7, 1, 1); ctx.fillRect(11, 6, 1, 1); ctx.fillRect(12, 7, 1, 1);
+        ctx.fillRect(2, 7, 1, 1); ctx.fillRect(3, 6, 2, 1); ctx.fillRect(5, 7, 1, 1);
+        ctx.fillRect(10, 7, 1, 1); ctx.fillRect(11, 6, 2, 1); ctx.fillRect(13, 7, 1, 1);
       } else if (expr === "surprised") {
         ctx.fillStyle = "#ffffff";
-        ctx.fillRect(3, 6, 3, 3);
-        ctx.fillRect(10, 6, 3, 3);
+        ctx.fillRect(2, 5, 4, 4);
+        ctx.fillRect(10, 5, 4, 4);
         ctx.fillStyle = "#1c1816";
-        ctx.fillRect(4, 7, 1, 1);
-        ctx.fillRect(11, 7, 1, 1);
+        ctx.fillRect(3, 6, 2, 2);
+        ctx.fillRect(11, 6, 2, 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(3, 6, 1, 1);
+        ctx.fillRect(11, 6, 1, 1);
       } else {
+        // 眼白打底
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(2, 6, 4, 3);
+        ctx.fillRect(10, 6, 4, 3);
+        // 上睫毛加粗
         ctx.fillStyle = "#1c1816";
-        ctx.fillRect(3, 6, 2, 3);
-        ctx.fillRect(11, 6, 2, 3);
+        ctx.fillRect(2, 5, 4, 1);
+        ctx.fillRect(10, 5, 4, 1);
+        // 虹膜主色（深邃动漫眼眸）
+        const irisCol = traits.elder ? "#3a3532" : "#252940";
+        const irisGlow = traits.elder ? "#665c55" : "#4b6cb7";
+        ctx.fillStyle = irisCol;
+        ctx.fillRect(3, 6, 2, 2);
+        ctx.fillRect(11, 6, 2, 2);
+        ctx.fillStyle = irisGlow;
+        ctx.fillRect(3, 8, 2, 1);
+        ctx.fillRect(11, 8, 2, 1);
+        // 日漫标志性纯白高光点
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(3, 6, 1, 1);
         ctx.fillRect(11, 6, 1, 1);
       }
 
-      // 真实不完美细节：小雀斑 / 泪痣 / 眼镜 / 胡茬
+      // 日漫粉嫩腮红 + 角色不完美细节
       if (traits.freckles) {
         ctx.fillStyle = "rgba(166, 98, 64, 0.55)";
         ctx.fillRect(2, 9, 1, 1); ctx.fillRect(4, 10, 1, 1);
         ctx.fillRect(13, 9, 1, 1); ctx.fillRect(11, 10, 1, 1);
       } else {
-        ctx.fillStyle = "rgba(232, 112, 104, 0.42)";
-        ctx.fillRect(2, 9, 2, 1);
-        ctx.fillRect(12, 9, 2, 1);
+        ctx.fillStyle = "rgba(255, 134, 152, 0.52)";
+        ctx.fillRect(1, 9, 3, 1);
+        ctx.fillRect(12, 9, 3, 1);
       }
       if (traits.beautyMark) {
         ctx.fillStyle = "#3a251c";

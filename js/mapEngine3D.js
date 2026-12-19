@@ -22,17 +22,18 @@
   ];
 
   const SEASONS = [
-    { name: "春", grass: 0x78b856, tree: 0x4b943c, blossom: 0xf59bb4, water: 0x3b9ec7 },
-    { name: "夏", grass: 0x64a644, tree: 0x347d32, blossom: 0x52a846, water: 0x2d8bb8 },
-    { name: "秋", grass: 0xc2a353, tree: 0xd1712c, blossom: 0xe39e30, water: 0x428aa6 },
-    { name: "冬", grass: 0xd4e0dc, tree: 0x62807a, blossom: 0xedf5f4, water: 0x5e92ad }
+    { name: "春", grass: 0x7ec868, tree: 0x52a848, blossom: 0xffa8c5, water: 0x3eb0e0 },
+    { name: "夏", grass: 0x62b84e, tree: 0x35913c, blossom: 0x58ba54, water: 0x269cd4 },
+    { name: "秋", grass: 0xd4ad5b, tree: 0xe67a35, blossom: 0xf5b041, water: 0x4595b8 },
+    { name: "冬", grass: 0xe0eceb, tree: 0x6b8e8c, blossom: 0xf5faf9, water: 0x66a3c4 }
   ];
 
+  // 新海诚 / 吉卜力日漫四时段电影调色板
   const TIMES = [
-    { name: "清晨", sky: 0xd6ecfa, fog: 0xe3eff7, fogD: 0.0018, sunCol: 0xfff0d4, sunInt: 1.32, hemiSky: 0xfff5e4, hemiGnd: 0x5b734e, hemiInt: 0.72, sunPos: [26, 28, 18], night: 0 },
-    { name: "正午", sky: 0x99d1f2, fog: 0xc4e2f5, fogD: 0.0015, sunCol: 0xfffaf0, sunInt: 1.48, hemiSky: 0xdff2ff, hemiGnd: 0x597848, hemiInt: 0.76, sunPos: [16, 44, 22], night: 0 },
-    { name: "黄昏", sky: 0xe68d5c, fog: 0xe69f73, fogD: 0.0022, sunCol: 0xffa654, sunInt: 1.38, hemiSky: 0xffc68f, hemiGnd: 0x54453d, hemiInt: 0.65, sunPos: [-32, 16, 18], night: 0.45 },
-    { name: "夜晚", sky: 0x131d36, fog: 0x16223d, fogD: 0.0028, sunCol: 0x96b2e3, sunInt: 0.52, hemiSky: 0x304878, hemiGnd: 0x181c24, hemiInt: 0.52, sunPos: [-18, 28, -20], night: 1.0 }
+    { name: "清晨", sky: 0xf7d8e4, fog: 0xfce6ee, fogD: 0.0016, sunCol: 0xffe8cc, sunInt: 1.38, hemiSky: 0xffeef4, hemiGnd: 0x67855c, hemiInt: 0.78, sunPos: [28, 26, 18], night: 0 },
+    { name: "正午", sky: 0x6bc2ff, fog: 0xbce3ff, fogD: 0.0013, sunCol: 0xfffcf2, sunInt: 1.52, hemiSky: 0xdcf4ff, hemiGnd: 0x5d8850, hemiInt: 0.82, sunPos: [16, 46, 22], night: 0 },
+    { name: "黄昏", sky: 0xf27d65, fog: 0xf59d7a, fogD: 0.0020, sunCol: 0xff9e4f, sunInt: 1.45, hemiSky: 0xffb8a0, hemiGnd: 0x5c4752, hemiInt: 0.70, sunPos: [-34, 15, 18], night: 0.45 },
+    { name: "夜晚", sky: 0x162247, fog: 0x1c2b54, fogD: 0.0025, sunCol: 0x9ec0f5, sunInt: 0.58, hemiSky: 0x3a5896, hemiGnd: 0x1c2233, hemiInt: 0.56, sunPos: [-18, 28, -20], night: 1.0 }
   ];
 
   // 生成文字贴图 Sprite（用于招牌、名字、气泡、!/? 任务标、飘字）
@@ -418,8 +419,35 @@
       this.initTraffic();
       this.initParticles();
       this.initMiniMap();
+      // 小地图点击自动寻路（借鉴开放世界可交互小地图）
+      if (this.miniCanvas) {
+        this.miniCanvas.style.cursor = "pointer";
+        this.miniCanvas.title = "点击小地图任意位置自动寻路前往";
+        this.miniCanvas.addEventListener("click", (ev) => {
+          if (this.isInInterior()) return;
+          const rect = this.miniCanvas.getBoundingClientRect();
+          const rx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+          const ry = Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)));
+          const wx = Math.max(40, Math.min(WORLD_W - 40, rx * WORLD_W));
+          const wy = Math.max(50, Math.min(WORLD_H - 40, ry * WORLD_H));
+          this.navigateTo(wx, wy, null);
+          if (window.TownSound && window.TownSound.click) window.TownSound.click();
+        });
+      }
+      // 日漫赛璐璐着色 + 新海诚/吉卜力场景元素（鸟居/电线杆/贩卖机/樱花/积雨云/丁达尔光束）
+      if (window.AnimeUpgrade3D) {
+        this.animeScenery = window.AnimeUpgrade3D.buildAnimeScenery(this.scene);
+        const keepMats = new Set([
+          this.groundMat, this.treeMainMat, this.treeAccentMat, this.waterMat,
+          ...(this.windowMats || []), ...(this.lampBulbMats || []),
+          ...(this.lanternMats || []), ...(this.mountainMats || []),
+          ...((this.livingEnv && this.livingEnv.roadMats) || [])
+        ]);
+        window.AnimeUpgrade3D.applyAnimeToonScene(this.scene, keepMats);
+      }
       this.bindInput();
       this.applyEnvironmentVisuals();
+      if (window.AnimeUpgrade3D) window.AnimeUpgrade3D.updateNpcSchedules(this, this.timeIndex);
     }
 
     // ==================== 1. 自家院旁 3D 可视化像素菜园（Stardew 灵感） ====================
@@ -1725,8 +1753,26 @@
     advanceTimeOfDay() {
       this.timeIndex = (this.timeIndex + 1) % TIMES.length;
       this.applyNpcSchedules();
+      if (window.AnimeUpgrade3D) window.AnimeUpgrade3D.updateNpcSchedules(this, this.timeIndex);
       this.applyEnvironmentVisuals();
       return TIMES[this.timeIndex];
+    }
+
+    setTimeAndWeather(timeIdx, weatherKey) {
+      if (typeof timeIdx === "number" && timeIdx >= 0 && timeIdx < TIMES.length) {
+        this.timeIndex = timeIdx;
+        this.applyNpcSchedules();
+        if (window.AnimeUpgrade3D) window.AnimeUpgrade3D.updateNpcSchedules(this, this.timeIndex);
+      }
+      if (weatherKey === "clear" || weatherKey === "rain" || weatherKey === "snow") {
+        this.weather = weatherKey;
+      }
+      this.applyEnvironmentVisuals();
+      return { season: SEASONS[this.seasonIndex], time: TIMES[this.timeIndex], weather: this.weather };
+    }
+
+    syncShopUpgrades(shopLevels) {
+      if (window.AnimeUpgrade3D) window.AnimeUpgrade3D.syncShopUpgrades(this, shopLevels);
     }
 
     applyEnvironmentVisuals() {
@@ -2295,6 +2341,10 @@
             da.mesh.scale.y = 0.85 + Math.abs(Math.sin(this.timeTick * 6)) * 0.4;
           }
         }
+      }
+
+      if (this.animeScenery) {
+        this.animeScenery.update(dt, this.timeIndex, this.weather, this.timeTick);
       }
 
       // 飘字 & 尘土 & 点击光环
@@ -2897,6 +2947,23 @@
         for (const pt of this.player.pathQueue) ctx.lineTo(pt.x * sx, pt.y * sy);
         ctx.stroke();
       }
+      // 当前委托目标闪烁高亮圈（找人做任务零迷路！）
+      if (this.cb.getQuestTargetPos) {
+        const qt = this.cb.getQuestTargetPos();
+        if (qt && typeof qt.x === "number" && typeof qt.y === "number") {
+          const pulse = 5 + Math.sin(this.timeTick * 6) * 2.2;
+          ctx.strokeStyle = "#ffe066";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(qt.x * sx, qt.y * sy, pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = "#ff4230";
+          ctx.beginPath();
+          ctx.arc(qt.x * sx, qt.y * sy, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
       ctx.fillStyle = "#ff4230";
       ctx.fillRect(this.player.x * sx - 3, this.player.y * sy - 3, 6, 6);
     }
