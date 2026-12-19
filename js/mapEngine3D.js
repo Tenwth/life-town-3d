@@ -2373,9 +2373,9 @@
         }
       }
 
-      const targetX = Math.max(-8, Math.min(W3 + 8, px + dirX * dist));
+      const targetX = Math.max(-8, Math.min(WORLD_W * S + 8, px + dirX * dist));
       const targetY = Math.max(2.4, Math.sin(pitch) * dist + (isStroll ? 0.8 : 0));
-      const targetZ = Math.max(-8, Math.min(H3 + 12, pz + dirZ * dist));
+      const targetZ = Math.max(-8, Math.min(WORLD_H * S + 12, pz + dirZ * dist));
       this._desiredCam.set(targetX, targetY, targetZ);
 
       const camSmooth = 1 - Math.exp(-7.5 * dt);
