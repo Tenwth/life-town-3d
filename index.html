@@ -174,8 +174,10 @@
         <button class="btn-secondary" id="btn-open-ach" type="button">图鉴 <span id="hud-ach-count">0</span></button>
         <button class="btn-secondary" id="btn-open-log" type="button">档案</button>
         <button class="btn-secondary" id="btn-build-mode" type="button" title="自由摆放 3D 像素装饰打造你的小镇 (快捷键 B)">建造</button>
+        <button class="btn-secondary" id="btn-open-invest" type="button" title="投资升级小镇商铺，每年领分红并让 3D 建筑升级变豪华">投资</button>
         <button class="btn-secondary" id="btn-open-handbook" type="button" title="查看本站全部功能与玩法整合指南 (快捷键 H)">玩法</button>
         <button class="btn-ghost" id="btn-toggle-cam" type="button" title="切换 3D 俯视盆景 / 近景街拍漫步视角 (快捷键 V)">视角: 俯视</button>
+        <button class="btn-ghost" id="btn-photo-mode" type="button" title="日漫自由摄影与时段/天气氛围控制台 (快捷键 F)">摄影</button>
         <button class="btn-ghost" id="btn-pixel-mode" type="button" title="切换 3D 像素画风：高清像素 / 复古 2px / 纯净直出 (快捷键 X)">像素: 高清</button>
         <button class="btn-ghost" id="btn-postcard" type="button" title="把当前 3D 小镇画面导出为纪念明信片 (快捷键 P)">明信片</button>
         <button class="btn-ghost" id="btn-toggle-3d" type="button" title="在 3D 立体与 2D 俯视间随时切换">切 2D</button>
@@ -197,6 +199,27 @@
       </div>
 
       <div id="banner-feed" class="banner-feed"></div>
+
+      <!-- 日漫自由摄影与时段/天气氛围控制台 (快捷键 F) -->
+      <div id="photo-dock" class="photo-dock hidden">
+        <div class="photo-dock-row">
+          <span class="photo-label">时段</span>
+          <button type="button" data-photo-time="0">清晨</button>
+          <button type="button" data-photo-time="1">正午</button>
+          <button type="button" data-photo-time="2">黄昏</button>
+          <button type="button" data-photo-time="3">夜晚</button>
+        </div>
+        <div class="photo-dock-row">
+          <span class="photo-label">天气</span>
+          <button type="button" data-photo-weather="clear">晴</button>
+          <button type="button" data-photo-weather="rain">雨</button>
+          <button type="button" data-photo-weather="snow">雪</button>
+          <button type="button" id="btn-photo-pure">纯享</button>
+          <button type="button" id="btn-photo-snap" class="btn-primary">拍明信片</button>
+          <button type="button" id="btn-photo-close">✕</button>
+        </div>
+      </div>
+      <button type="button" id="btn-exit-pure" class="exit-pure-btn hidden">退出纯享摄影 (F)</button>
 
       <!-- 左下悬浮当前任务追踪条 -->
       <div id="quest-tracker" class="quest-tracker hidden">
@@ -380,6 +403,7 @@
   <script src="js/data/gameData.js"></script>
   <script src="js/data/gameData_ext.js"></script>
   <script src="js/mapEngine.js"></script>
+  <script src="js/animeUpgrade3D.js"></script>
   <script src="js/mapEngine3D.js"></script>
   <script src="js/app.js"></script>
 </body>
