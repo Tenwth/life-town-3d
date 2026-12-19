@@ -1173,8 +1173,30 @@ kbd {
   line-height: 1.25;
 }
 
-@media (min-width: 901px) {
+@media (hover: hover) and (pointer: fine), (min-width: 821px) {
   .mobile-pad {
     display: none !important;
   }
+}
+
+/* 移动端全面屏 / 刘海屏安全区留白 */
+.topbar {
+  padding-top: max(8px, env(safe-area-inset-top));
+  padding-left: max(12px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right));
+}
+
+.mobile-pad {
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: calc(16px + env(safe-area-inset-left));
+}
+
+.emote-bar {
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  left: calc(14px + env(safe-area-inset-left));
+}
+
+.minimap-canvas {
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  right: calc(14px + env(safe-area-inset-right));
 }
