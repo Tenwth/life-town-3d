@@ -1200,3 +1200,114 @@ kbd {
   bottom: calc(14px + env(safe-area-inset-bottom));
   right: calc(14px + env(safe-area-inset-right));
 }
+
+/* ==================== 日漫摄影氛围面板 & 商铺投资卡片 ==================== */
+.photo-dock {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 26;
+  background: rgba(252, 248, 240, 0.94);
+  border: 1.5px solid #4d4234;
+  border-radius: 10px;
+  padding: 8px 10px;
+  box-shadow: 0 6px 20px rgba(34, 28, 22, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.photo-dock-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.photo-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b5e4c;
+  margin-right: 2px;
+}
+
+.photo-dock button {
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid #cbbda6;
+  background: #fffdf8;
+  color: #2b241d;
+  cursor: pointer;
+}
+
+.photo-dock button:hover {
+  background: #f5ebd9;
+}
+
+.photo-dock button.btn-primary {
+  background: #bf3b2b;
+  color: #fff;
+  border-color: #9e2d20;
+}
+
+.exit-pure-btn {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 50;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  background: rgba(26, 24, 22, 0.72);
+  color: #fff;
+  cursor: pointer;
+}
+
+body.photo-pure-mode .topbar,
+body.photo-pure-mode .district-badge,
+body.photo-pure-mode .quest-tracker,
+body.photo-pure-mode .emote-bar,
+body.photo-pure-mode .minimap-canvas,
+body.photo-pure-mode .interact-prompt,
+body.photo-pure-mode .photo-dock,
+body.photo-pure-mode .banner-feed {
+  display: none !important;
+}
+
+.invest-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  background: #fdf6e9;
+  border: 1px solid #e0cfb4;
+  border-radius: 8px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.invest-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #fffdf7;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.invest-lv-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #f2e2c4;
+  color: #7c4a15;
+  margin-left: 6px;
+}
