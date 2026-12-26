@@ -1311,3 +1311,160 @@ body.photo-pure-mode .banner-feed {
   color: #7c4a15;
   margin-left: 6px;
 }
+
+/* ==================== Hallmark + Better-UI / Motion / Typography 视觉精修 ==================== */
+html, body {
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+  letter-spacing: -0.015em;
+}
+
+p, .dlg-text, .hb-intro, .cover-tips {
+  text-wrap: pretty;
+}
+
+/* 变化数值统一等宽数字，避免现金/年龄/体力跳动抖动 (better-typography) */
+.mini-stat strong,
+.cover-stats strong,
+.invest-summary,
+#hud-age, #hud-cash, #hud-hp,
+#hud-bag-count, #hud-friend-count, #hud-ach-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 按钮精准按压缩放 0.96 + 取消移动端点击灰闪 (better-motion / better-ui) */
+button {
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out, transform 150ms ease-out;
+}
+button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* 仅在支持悬停的指针设备上触发悬停抬升，防止触屏粘滞 (better-ui) */
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) {
+    box-shadow: 0 4px 12px -2px rgba(191, 59, 43, 0.34);
+  }
+  .btn-secondary:hover:not(:disabled),
+  .btn-ghost:hover:not(:disabled) {
+    box-shadow: 0 2px 8px -2px rgba(34, 31, 26, 0.12);
+  }
+  .invest-card:hover,
+  .recipe-card:hover {
+    border-color: var(--line-strong);
+    box-shadow: 0 4px 14px -4px rgba(34, 31, 26, 0.1);
+  }
+}
+
+/* 封面页：手账和纸光影层次 + 100ms 错落入场 (hallmark + better-motion) */
+#screen-start {
+  background-color: #ebe3d2;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 250, 240, 0.72), transparent 62%),
+    radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 100% 100%, 22px 22px;
+}
+
+.cover-card {
+  border-radius: 16px;
+  border: 1px solid rgba(130, 114, 90, 0.36);
+  box-shadow:
+    0 1px 2px rgba(34, 31, 26, 0.05),
+    0 12px 32px -8px rgba(34, 31, 26, 0.14),
+    0 0 0 1px rgba(255, 255, 255, 0.75) inset;
+}
+
+.seal {
+  border-radius: 10px;
+  box-shadow:
+    0 4px 12px -2px rgba(191, 59, 43, 0.38),
+    0 0 0 2px rgba(255, 245, 235, 0.32) inset;
+}
+
+@keyframes coverStaggerIn {
+  from { opacity: 0; transform: translateY(12px); filter: blur(4px); }
+  to   { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
+#screen-start.active .cover-top   { animation: coverStaggerIn 300ms ease-out 0ms both; }
+#screen-start.active .cover-stats { animation: coverStaggerIn 300ms ease-out 100ms both; }
+#screen-start.active .cover-tips  { animation: coverStaggerIn 300ms ease-out 200ms both; }
+#screen-start.active .cover-btns  { animation: coverStaggerIn 300ms ease-out 300ms both; }
+
+/* 顶栏 HUD：磨砂和纸质感 + 精致属性胶囊 */
+.topbar {
+  background: rgba(250, 246, 236, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(168, 152, 126, 0.42);
+  box-shadow: 0 2px 12px -4px rgba(34, 31, 26, 0.08);
+}
+
+.mini-stat {
+  border-radius: 8px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.75) inset;
+}
+
+/* 弹窗、抽屉与对话层：阻断滚动穿透 + 丝滑弹簧感入场 (better-ui + better-motion) */
+.modal-body,
+.dialogue-box {
+  overscroll-behavior: contain;
+}
+
+@keyframes panelEnter {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.modal:not(.hidden) .modal-box,
+.dialogue-box:not(.hidden),
+.photo-dock:not(.hidden) {
+  animation: panelEnter 240ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.modal-box {
+  border-radius: 14px;
+  border: 1px solid rgba(130, 114, 90, 0.35);
+  box-shadow:
+    0 2px 6px rgba(34, 31, 26, 0.08),
+    0 20px 48px -12px rgba(24, 20, 16, 0.28),
+    0 0 0 1px rgba(255, 255, 255, 0.7) inset;
+}
+
+.dialogue-box {
+  border-radius: 14px;
+  background: rgba(252, 248, 240, 0.96);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(92, 78, 60, 0.42);
+  box-shadow:
+    0 4px 12px rgba(34, 31, 26, 0.1),
+    0 18px 40px -10px rgba(24, 20, 16, 0.28);
+}
+
+.quest-tracker {
+  border-radius: 10px;
+  background: rgba(252, 248, 240, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 6px 20px -6px rgba(34, 31, 26, 0.22);
+}
+
+.minimap-canvas {
+  border-radius: 10px;
+  border: 1.5px solid rgba(255, 246, 228, 0.45);
+  box-shadow: 0 8px 22px -6px rgba(15, 13, 10, 0.55);
+}
+
+/* 尊重系统减弱动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
